@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useStore } from '../store';
 import { getTranslation } from '../utils/translations';
 import { ActivityIcon } from './icons';
+import { useScrollLock } from '../utils/useScrollLock';
 
 const EVENTS = [
     { time: '14:30', event: 'cal.event.cpi', impact: 'HIGH', forecast: '3.1%', previous: '3.2%' },
@@ -16,9 +17,9 @@ const EVENTS = [
 const CalendarModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { settings } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
+    useScrollLock(true);
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 onClose();
@@ -26,7 +27,6 @@ const CalendarModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => { 
-            document.body.style.overflow = 'unset'; 
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [onClose]);
@@ -42,7 +42,7 @@ const CalendarModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}></div>
             
@@ -54,7 +54,7 @@ const CalendarModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.9, opacity: 0 }}
                 transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                className="relative z-10 w-full max-w-sm bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] my-auto"
+                className="relative z-elevated w-full max-w-sm bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] my-auto"
             >
                 <div className="p-5 border-b border-brand-border bg-brand-card flex justify-between items-center shrink-0">
                     <h2 id="calendar-modal-title" className="font-orbitron font-bold text-lg text-white">{t('cal.title')}</h2>

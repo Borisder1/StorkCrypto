@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { useStore } from '../store';
 import { ShieldIcon, ChevronRightIcon, ActivityIcon, RadarIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface LeaderboardEntry {
     id: string;
@@ -17,6 +18,7 @@ export const LeaderboardModal: React.FC<{ onClose: () => void }> = ({ onClose })
     const { userStats } = useStore();
     const [loading, setLoading] = useState(true);
     const [leaders, setLeaders] = useState<LeaderboardEntry[]>([]);
+    useScrollLock(true);
     
     // In a real scenario, this would fetch from Supabase.
     // We are mocking this for the frontend prototype.
@@ -73,7 +75,7 @@ export const LeaderboardModal: React.FC<{ onClose: () => void }> = ({ onClose })
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[150] bg-brand-bg flex flex-col h-[100dvh]"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col h-[100dvh]"
         >
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b border-white/5 relative bg-brand-card/30">

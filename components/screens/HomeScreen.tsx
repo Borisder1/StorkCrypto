@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { TrendingUpIcon, ShieldIcon, PieChartIcon, PickaxeIcon, ActivityIcon, RadarIcon, ZapIcon, GlobeIcon, BotIcon, InfoIcon, BrainIcon, FlameIcon, WalletIcon } from '../icons';
+import { TrendingUpIcon, ShieldIcon, PieChartIcon, PickaxeIcon, ActivityIcon, RadarIcon, ZapIcon, GlobeIcon, BotIcon, InfoIcon, BrainIcon, FlameIcon, WalletIcon, UserIcon, BookIcon } from '../icons';
 import { useStore } from '../../store';
 import { NavItem } from '../../types';
 import AIInsightWidget from '../AIInsightWidget';
@@ -18,6 +18,8 @@ import { AIMarketSummary } from '../AIMarketSummary';
 import DexAggregatorModal from '../DexAggregatorModal';
 import AIAgentModal from '../AIAgentModal';
 import { AcademyBannerWidget } from '../AcademyBannerWidget';
+import { closeAllHelpModals } from '../HelpIndicator';
+import { resolveTelegramAvatarUrl, resolveTelegramDisplayName } from '../../utils/telegram';
 
 const MarketPulseWidget: React.FC = () => {
     const { settings, marketRegime } = useStore();
@@ -42,7 +44,8 @@ const MarketPulseWidget: React.FC = () => {
     }, []);
 
     const getRegimeTranslation = (regime: string) => {
-        const lang = settings?.language || 'en';
+        const rawLang = (settings?.language as string) || 'en';
+        const lang = rawLang === 'ua' ? 'uk' : rawLang;
         const map: Record<string, Record<string, string>> = {
             en: {
                 'VOLATILE_BULL': 'VOLATILE BULL',
@@ -52,7 +55,7 @@ const MarketPulseWidget: React.FC = () => {
                 'BEAR_TREND': 'BEAR TREND',
                 'UNKNOWN': 'UNKNOWN'
             },
-            ua: {
+            uk: {
                 'VOLATILE_BULL': 'ВОЛАТИЛЬНИЙ БИК',
                 'VOLATILE_BEAR': 'ВОЛАТИЛЬНИЙ ВЕДМІДЬ',
                 'QUIET_RANGING': 'СПОКІЙНИЙ ФЛЕТ',
@@ -60,10 +63,18 @@ const MarketPulseWidget: React.FC = () => {
                 'BEAR_TREND': 'ВЕДМЕЖИЙ ТРЕНД',
                 'UNKNOWN': 'НЕВІДОМО'
             },
+            ru: {
+                'VOLATILE_BULL': 'ВОЛАТИЛЬНЫЙ БЫК',
+                'VOLATILE_BEAR': 'ВОЛАТИЛЬНЫЙ МЕДВЕДЬ',
+                'QUIET_RANGING': 'СПОКОЙНЫЙ ФЛЭТ',
+                'BULL_TREND': 'БЫЧИЙ ТРЕНД',
+                'BEAR_TREND': 'МЕДВЕЖИЙ ТРЕНД',
+                'UNKNOWN': 'НЕИЗВЕСТНО'
+            },
             pl: {
                 'VOLATILE_BULL': 'ZMIENNY BYK',
                 'VOLATILE_BEAR': 'ZMIENNY NIEDŹWIEDŹ',
-                'QUIET_RANGING': 'SPOKOJNY KONSOLIDACJA',
+                'QUIET_RANGING': 'SPOKOJNA KONSOLIDACJA',
                 'BULL_TREND': 'TREND BYCZY',
                 'BEAR_TREND': 'TREND SPADKOWY',
                 'UNKNOWN': 'NIEZNANY'
@@ -118,13 +129,15 @@ const ConnectivityWidget: React.FC = () => {
 const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNavigate }) => {
     const { 
         assets = [], 
+        positions = [],
         wallet,
         userStats, 
         navigateTo, 
         updateAssetPrice, 
         settings,
         setShowAirdrop,
-        setShowSentinel
+        setShowSentinel,
+        setSubscriptionOpen
     } = useStore();
     
     const t = (key: string) => getTranslation(settings?.language || 'en', key);
@@ -133,6 +146,21 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
     const isWalletConnected = !!(wallet?.isConnected && wallet?.address);
     const liveBalance = (assets || []).reduce((a,c) => a + (c.value || 0), 0);
     const displayBalance = isWalletConnected ? liveBalance : (userStats?.demoBalance || 10000);
+    const growth24h = React.useMemo(() => {
+        if (liveBalance > 0) {
+            const weighted = assets.reduce((sum, a) => sum + (a.value || 0) * (a.change || 0), 0) / liveBalance;
+            return Number.isFinite(weighted) ? weighted : 0;
+        }
+        if (positions.length > 0) {
+            const avgRoi = positions.reduce((sum, p) => sum + (p.roi || 0), 0) / positions.length;
+            return Number.isFinite(avgRoi) ? avgRoi : 0;
+        }
+        if (assets.length > 0) {
+            const avg = assets.reduce((sum, a) => sum + (a.change || 0), 0) / assets.length;
+            return Number.isFinite(avg) ? avg : 0;
+        }
+        return 0;
+    }, [assets, liveBalance, positions]);
     
     const [wsStatus, setWsStatus] = useState<'CONNECTING' | 'LIVE' | 'OFFLINE'>('CONNECTING');
     
@@ -151,6 +179,38 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
     const [showCustomize, setShowCustomize] = useState(false);
     const [showDex, setShowDex] = useState(false);
     const [showAIAgents, setShowAIAgents] = useState(false);
+    const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+    useEffect(() => {
+        setAvatarLoadError(false);
+    }, [userStats.avatarUrl, userStats.username]);
+
+    const resolvedAvatarUrl = !avatarLoadError ? resolveTelegramAvatarUrl(userStats.avatarUrl, userStats.username) : null;
+    const tgIdentity = resolveTelegramDisplayName(userStats, t('nav.profile'));
+
+    useEffect(() => {
+        const handleCloseLocal = () => {
+            setInfoModalState(null);
+            setShowCustomize(false);
+            setShowDex(false);
+            setShowAIAgents(false);
+        };
+        window.addEventListener('stork_close_local_modals', handleCloseLocal);
+        window.addEventListener('stork_close_help_modals', handleCloseLocal);
+        return () => {
+            window.removeEventListener('stork_close_local_modals', handleCloseLocal);
+            window.removeEventListener('stork_close_help_modals', handleCloseLocal);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!showCustomize) return;
+        const onEsc = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setShowCustomize(false);
+        };
+        window.addEventListener('keydown', onEsc);
+        return () => window.removeEventListener('keydown', onEsc);
+    }, [showCustomize]);
 
     useEffect(() => {
         const unsubscribe = binanceWS.subscribe((data) => {
@@ -165,6 +225,10 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
 
     const openInfo = (type: 'MINING' | 'SENTINEL' | 'WHALE') => {
         triggerHaptic('light');
+        closeAllHelpModals();
+        setShowCustomize(false);
+        setShowDex(false);
+        setShowAIAgents(false);
         if (type === 'MINING') {
             setInfoModalState({
                 open: true,
@@ -204,68 +268,152 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
              <TacticalBackground />
              
              {/* Responsive Outer Container: Full width on desktop, ergonomic on mobile */}
-             <div className="px-4 sm:px-6 lg:px-8 pt-4 safe-area-pt relative z-20 max-w-7xl mx-auto w-full">
-                {/* HEADER: Logo + User Profile + Interface Mode Switcher */}
-                <div className="flex justify-between items-center mb-5 py-2.5 border-b border-white/10 backdrop-blur-md bg-black/30 rounded-2xl px-4">
-                    {/* Logo Section */}
-                    <div className="flex items-center gap-3 cursor-pointer" onClick={() => window.location.reload()}>
+             <div className="px-4 sm:px-6 lg:px-8 pt-4 safe-area-pt relative z-elevated max-w-7xl mx-auto w-full">
+                {/* HEADER: Enlarged StorkCrypto Logo + Quick Language Switcher + Unified Telegram User Profile & Avatar */}
+                <div className="flex flex-wrap justify-between items-center gap-2 mb-4 py-2.5 border-b border-white/10 backdrop-blur-md bg-black/40 rounded-2xl px-3 sm:px-4 shadow-lg">
+                    {/* Logo Section — enlarged for stronger brand presence */}
+                    <button
+                        type="button"
+                        onClick={() => { triggerHaptic('light'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                        aria-label="StorkCrypto"
+                        className="flex items-center gap-2.5 sm:gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan rounded-xl shrink-0"
+                    >
                         <div className="relative group">
-                            <div className="w-9 h-9 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center overflow-hidden transition-all group-hover:border-brand-cyan/60 shadow-[0_0_15px_rgba(0,240,255,0.2)]">
-                                <img src={`${import.meta.env.BASE_URL}logo.jpg`} alt="StorCrypto Logo" className="w-full h-full object-cover" />
+                            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-brand-cyan/10 border border-brand-cyan/40 flex items-center justify-center overflow-hidden transition-all group-hover:border-brand-cyan/80 shadow-[0_0_18px_rgba(0,240,255,0.28)]">
+                                <img src={`${import.meta.env.BASE_URL}logo.jpg`} alt="StorkCrypto Logo" className="w-full h-full object-cover" />
                             </div>
                             <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-brand-green rounded-full shadow-[0_0_8px_#22c55e] border-2 border-[#020617] animate-pulse"></div>
                         </div>
                         <div>
-                            <h1 className="font-orbitron font-black text-xs sm:text-sm tracking-[0.15em] text-white leading-none">STOR<span className="text-brand-cyan">CRYPTO</span></h1>
-                            <p className="text-[9px] text-slate-400 font-mono mt-0.5 uppercase tracking-wider">NEURAL TERMINAL</p>
+                            <h1 className="font-orbitron font-black text-xs sm:text-sm md:text-base tracking-[0.14em] text-white leading-none">
+                                STORK<span className="text-brand-cyan">CRYPTO</span>
+                            </h1>
+                            <p className="text-[9px] text-slate-400 font-mono mt-0.5 uppercase tracking-wider">
+                                NEURAL TERMINAL
+                            </p>
                         </div>
-                    </div>
+                    </button>
 
-                    <div className="flex items-center gap-2.5">
-                        {/* Terminal Mode Switcher (SIMPLE / PRO) */}
-                        <button
-                            onClick={() => {
-                                triggerHaptic('light');
-                                const newMode = settings.interfaceMode === 'SIMPLE' ? 'PRO' : 'SIMPLE';
-                                useStore.getState().updateSettings({ interfaceMode: newMode });
-                            }}
-                            className={`flex items-center gap-1 px-3 py-1.5 rounded-xl border text-[10px] font-orbitron font-black tracking-wider transition-all ${
-                                settings.interfaceMode === 'SIMPLE'
-                                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                                    : 'bg-brand-cyan/15 border-brand-cyan/40 text-brand-cyan shadow-[0_0_10px_rgba(0,240,255,0.2)]'
-                            }`}
-                            aria-label={`Перемкнути режим терміналу на ${settings.interfaceMode === 'SIMPLE' ? 'PRO' : 'SIMPLE'}`}
-                            title={`Toggle between Simple View & Pro Terminal (Current: ${settings.interfaceMode || 'PRO'})`}
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                        {/* Quick 4-Language Switcher (UA | EN | PL | RU) */}
+                        <div 
+                            role="group" 
+                            aria-label={t('profile.language') || 'Language'} 
+                            className="flex items-center bg-black/50 border border-white/10 rounded-xl p-0.5"
                         >
-                            {settings.interfaceMode === 'SIMPLE' ? '⚡ SIMPLE' : '🔬 PRO'}
-                        </button>
+                            {[
+                                { code: 'uk', label: 'UA' },
+                                { code: 'en', label: 'EN' },
+                                { code: 'pl', label: 'PL' },
+                                { code: 'ru', label: 'RU' },
+                            ].map((item) => {
+                                const normalizedLang = (settings?.language as string) === 'ua' ? 'uk' : (settings?.language || 'en');
+                                const isActive = normalizedLang === item.code;
+                                return (
+                                    <button
+                                        key={item.code}
+                                        type="button"
+                                        aria-pressed={isActive}
+                                        onClick={() => {
+                                            triggerHaptic('selection');
+                                            useStore.getState().updateSettings({ language: item.code as any });
+                                            try {
+                                                const acadLang = item.code === 'ru' ? 'ru' : item.code === 'uk' ? 'uk' : 'en';
+                                                localStorage.setItem('stork_academy_lang', acadLang);
+                                                window.dispatchEvent(new Event('stork_academy_lang_changed'));
+                                            } catch {}
+                                        }}
+                                        className={`min-h-[34px] px-1.5 sm:px-2 rounded-lg text-[10px] font-mono font-black uppercase transition-all ${
+                                            isActive
+                                                ? 'bg-brand-cyan text-black shadow-sm'
+                                                : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
 
-                        {/* User Cabinet Button */}
+                        {/* Unified User Profile & Telegram Avatar Button — always labeled & obvious on mobile and desktop */}
                         <button 
-                            onClick={() => navigateTo('profile')}
-                            aria-label={`Профіль пілота: ${userStats.username || 'PILOT'}`}
-                            title={`Профіль пілота: ${userStats.username || 'PILOT'}`}
-                            className="flex items-center gap-2.5 bg-white/5 hover:bg-brand-cyan/10 border border-white/10 hover:border-brand-cyan/50 rounded-xl p-1.5 pr-3 transition-all group"
+                            type="button"
+                            onClick={() => { triggerHaptic('light'); navigateTo('profile'); }}
+                            aria-label={`${t('nav.profile')}: ${tgIdentity.displayName}`}
+                            title={`${t('nav.profile')}: ${tgIdentity.displayName}`}
+                            className="min-h-[42px] flex items-center gap-2 bg-gradient-to-r from-brand-cyan/15 via-white/5 to-brand-purple/15 hover:from-brand-cyan/25 hover:to-brand-purple/25 border border-brand-cyan/35 hover:border-brand-cyan/70 rounded-xl pl-1.5 pr-2.5 py-1 transition-all group shadow-[0_0_15px_rgba(0,240,255,0.12)] active:scale-95"
                         >
-                            <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center relative border border-white/10 overflow-hidden">
-                                 {userStats.avatarUrl ? (
-                                     <img src={userStats.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-                                 ) : (
-                                     <BotIcon className="w-4 h-4 text-slate-300 group-hover:text-brand-cyan transition-colors" />
-                                 )}
-                                 <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full border-2 border-[#020617] ${wsStatus === 'LIVE' ? 'bg-brand-green shadow-[0_0_5px_#22c55e]' : 'bg-yellow-500 animate-pulse'}`}></div>
+                            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#050b14] flex items-center justify-center relative border border-brand-cyan/40 overflow-hidden shrink-0 shadow-inner">
+                                {resolvedAvatarUrl ? (
+                                    <img
+                                        src={resolvedAvatarUrl}
+                                        alt={tgIdentity.displayName}
+                                        onError={() => setAvatarLoadError(true)}
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-brand-cyan/20 to-brand-purple/25 text-brand-cyan">
+                                        <UserIcon className="w-4 h-4 text-brand-cyan group-hover:scale-110 transition-transform" />
+                                    </div>
+                                )}
+                                <div className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#020617] ${wsStatus === 'LIVE' ? 'bg-brand-green shadow-[0_0_5px_#22c55e]' : 'bg-yellow-500 animate-pulse'}`}></div>
                             </div>
-                            <div className="flex flex-col items-start text-left">
-                                <span className="text-[10px] font-black text-white uppercase group-hover:text-brand-cyan transition-colors max-w-[80px] truncate">
-                                    {userStats.username || 'PILOT'}
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                    <span className="text-[9px] text-brand-cyan font-mono font-bold bg-brand-cyan/15 px-1.5 py-0.2 rounded">{userStats.xp} XP</span>
+                            <div className="flex flex-col items-start text-left min-w-0">
+                                <div className="flex items-center gap-1">
+                                    <span className="text-[10px] font-orbitron font-black text-white group-hover:text-brand-cyan transition-colors max-w-[78px] sm:max-w-[110px] truncate leading-tight">
+                                        {tgIdentity.displayName}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-1 mt-0.5">
+                                    <span className="text-[8px] text-slate-300 font-mono uppercase tracking-wider">
+                                        {t('nav.profile')}
+                                    </span>
+                                    <span className="text-[8px] text-brand-cyan font-mono font-bold bg-brand-cyan/15 px-1 py-0.2 rounded">
+                                        {userStats.xp} XP
+                                    </span>
                                 </div>
                             </div>
                         </button>
                     </div>
                 </div>
+
+                {/* CORE 3-STEP DAILY TRADER WORKFLOW */}
+                <section aria-labelledby="trader-flow-title" className="mb-4 rounded-2xl bg-[#050b14]/85 border border-brand-cyan/20 p-3.5 shadow-lg">
+                    <div className="flex items-center justify-between mb-2.5">
+                        <span className="text-[9px] font-mono font-bold uppercase tracking-[0.2em] text-brand-cyan">
+                            {t('flow.badge')}
+                        </span>
+                        <h2 id="trader-flow-title" className="text-[10px] font-orbitron font-black text-white uppercase tracking-wider">
+                            {t('flow.title')}
+                        </h2>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic('light'); navigateTo('news'); }}
+                            className="p-2.5 rounded-xl bg-white/5 hover:bg-brand-cyan/15 border border-white/10 hover:border-brand-cyan/40 text-left transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
+                        >
+                            <p className="text-[10px] font-orbitron font-black text-brand-cyan truncate">{t('flow.step1_label')}</p>
+                            <p className="text-[9px] font-mono text-slate-400 truncate mt-0.5">{t('flow.step1_sub')}</p>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic('light'); navigateTo('signals'); }}
+                            className="p-2.5 rounded-xl bg-white/5 hover:bg-brand-purple/15 border border-white/10 hover:border-brand-purple/40 text-left transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
+                        >
+                            <p className="text-[10px] font-orbitron font-black text-brand-purple truncate">{t('flow.step2_label')}</p>
+                            <p className="text-[9px] font-mono text-slate-400 truncate mt-0.5">{t('flow.step2_sub')}</p>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic('light'); navigateTo('portfolio'); }}
+                            className="p-2.5 rounded-xl bg-white/5 hover:bg-brand-green/15 border border-white/10 hover:border-brand-green/40 text-left transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
+                        >
+                            <p className="text-[10px] font-orbitron font-black text-brand-green truncate">{t('flow.step3_label')}</p>
+                            <p className="text-[9px] font-mono text-slate-400 truncate mt-0.5">{t('flow.step3_sub')}</p>
+                        </button>
+                    </div>
+                </section>
 
                 {/* QUICK AI RADAR PRESETS BAR */}
                 <div className="flex items-center gap-2.5 mb-5 overflow-x-auto no-scrollbar py-1">
@@ -274,36 +422,48 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
                             triggerHaptic('light');
                             useStore.getState().setIsAIChatOpen(true);
                         }}
-                        aria-label="AI Market Scan — аналіз ринку штучним інтелектом"
-                        title="AI Market Scan"
+                        aria-label={t('home.ai_scan')}
+                        title={t('home.ai_scan')}
                         className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 text-brand-cyan text-[10px] font-orbitron font-black tracking-wider uppercase shrink-0 hover:bg-brand-cyan/20 transition-all shadow-[0_0_12px_rgba(0,240,255,0.15)]"
                     >
                         <BotIcon className="w-3.5 h-3.5 text-brand-cyan" />
-                        AI Market Scan
+                        {t('home.ai_scan')}
                     </button>
                     <button
                         onClick={() => {
                             triggerHaptic('light');
                             useStore.getState().setShowWhaleRadar(true);
                         }}
-                        aria-label="Whale Radar — моніторинг великих гаманців"
-                        title="Whale Radar"
+                        aria-label={t('home.whale_radar')}
+                        title={t('home.whale_radar')}
                         className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-brand-purple/10 border border-brand-purple/30 text-brand-purple text-[10px] font-orbitron font-black tracking-wider uppercase shrink-0 hover:bg-brand-purple/20 transition-all shadow-[0_0_12px_rgba(189,0,255,0.15)]"
                     >
                         <RadarIcon className="w-3.5 h-3.5 text-brand-purple" />
-                        Whale Radar
+                        {t('home.whale_radar')}
                     </button>
                     <button
                         onClick={() => {
                             triggerHaptic('light');
                             useStore.getState().setShowLiquidationHeatmap(true);
                         }}
-                        aria-label="Liq Heatmap — теплова карта ліквідацій"
-                        title="Liq Heatmap"
+                        aria-label={t('home.liq_heatmap')}
+                        title={t('home.liq_heatmap')}
                         className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400 text-[10px] font-orbitron font-black tracking-wider uppercase shrink-0 hover:bg-orange-500/20 transition-all"
                     >
                         <FlameIcon className="w-3.5 h-3.5 text-orange-400" />
-                        Liq Heatmap
+                        {t('home.liq_heatmap')}
+                    </button>
+                    <button
+                        onClick={() => {
+                            triggerHaptic('light');
+                            useStore.getState().openAcademy('ALL');
+                        }}
+                        aria-label={t('academy.title')}
+                        title={t('academy.title')}
+                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-orbitron font-black tracking-wider uppercase shrink-0 hover:bg-emerald-500/20 transition-all"
+                    >
+                        <BookIcon className="w-3.5 h-3.5 text-emerald-400" />
+                        {t('academy.title')}
                     </button>
                 </div>
 
@@ -352,18 +512,20 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
 
                                 <p className="text-[10px] font-mono text-slate-400 mb-3.5 relative z-10">
                                     {isWalletConnected 
-                                        ? `On-chain assets synchronized (${wallet?.chain || 'TON'})`
-                                        : 'Demo portfolio simulator active • Tap to connect real wallet'}
+                                        ? `${t('home.onchain_sync')} (${wallet?.chain || 'TON'})`
+                                        : t('home.demo_sim_note')}
                                 </p>
 
                                 <div className="grid grid-cols-2 gap-2.5 relative z-10">
                                     <div className="bg-black/60 rounded-xl p-3 border border-white/5 flex items-center justify-between group-hover:border-brand-green/30 transition-all">
                                         <span className="text-[9px] text-slate-400 font-black uppercase tracking-wider font-orbitron">{t('portfolio.growth_24h')}</span>
-                                        <span className="text-xs font-black text-brand-green font-mono">+4.1%</span>
+                                        <span className={`text-xs font-black font-mono tabular-nums ${growth24h >= 0 ? 'text-brand-green' : 'text-brand-danger'}`}>
+                                            {growth24h >= 0 ? '+' : ''}{growth24h.toFixed(2)}%
+                                        </span>
                                     </div>
                                     <div className="bg-black/60 rounded-xl p-3 border border-white/5 flex items-center justify-between group-hover:border-brand-purple/30 transition-all">
                                         <span className="text-[9px] text-slate-400 font-black uppercase tracking-wider font-orbitron">{t('portfolio.rank_index')}</span>
-                                        <span className="text-xs font-black text-brand-purple font-mono">#{userStats.level}</span>
+                                        <span className="text-xs font-black text-brand-purple font-mono tabular-nums">#{userStats.level}</span>
                                     </div>
                                 </div>
                             </div>
@@ -493,7 +655,7 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
                                 onClick={() => { 
                                     triggerHaptic('medium'); 
                                     if (userStats.subscriptionTier === 'FREE') {
-                                        navigateTo('profile');
+                                        setSubscriptionOpen(true);
                                     } else {
                                         setShowDex(true); 
                                     }
@@ -517,8 +679,7 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
                         </div>
 
                         {/* ADVANCED PRO TRADING TOOLKIT GRID */}
-                        {settings.interfaceMode !== 'SIMPLE' && (
-                            <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-2 gap-3">
                                 <button 
                                     onClick={() => { 
                                         triggerHaptic('medium'); 
@@ -583,7 +744,6 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
                                     </div>
                                 </button>
                             </div>
-                        )}
 
                         {/* AI Insights Widget */}
                         {settings.dashboardConfig?.showInsights !== false && (
@@ -619,7 +779,7 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
                         {/* Dashboard Customization Button */}
                         <div className="pt-2 flex flex-col items-center gap-2">
                             <button 
-                                onClick={() => setShowCustomize(true)}
+                                onClick={() => { closeAllHelpModals(); setInfoModalState(null); setShowCustomize(true); }}
                                 className="w-full py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-[10px] font-black uppercase text-slate-300 hover:text-white transition-all shadow-md font-orbitron tracking-wider"
                             >
                                 ⚙ {t('home.customize')}
@@ -639,13 +799,13 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
 
              {/* Customize Dashboard Modal */}
              {showCustomize && (
-                 <div className="fixed inset-0 z-[200] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+                 <div role="dialog" aria-modal="true" aria-labelledby="customize-modal-title" className="fixed inset-0 z-modal bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
                      <div className="bg-brand-card border border-white/10 rounded-3xl p-6 w-full max-w-sm shadow-2xl">
                          <div className="flex justify-between items-center mb-6">
-                             <h2 className="text-white font-black uppercase tracking-widest font-orbitron">{t('home.customize')}</h2>
+                             <h2 id="customize-modal-title" className="text-white font-black uppercase tracking-widest font-orbitron">{t('home.customize')}</h2>
                              <button 
                                  onClick={() => setShowCustomize(false)} 
-                                 aria-label="Close customize modal"
+                                 aria-label={t('common.close')}
                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
                              >
                                  ✕
@@ -660,7 +820,7 @@ const HomeScreen: React.FC<{ onNavigate: (tab: NavItem) => void }> = ({ onNaviga
                                  <h3 className="text-white font-black uppercase mb-2">{t('customize.pro_feature')}</h3>
                                  <p className="text-xs text-slate-400 mb-6">{t('customize.upgrade_desc')}</p>
                                  <button 
-                                     onClick={() => { setShowCustomize(false); navigateTo('profile'); }}
+                                     onClick={() => { setShowCustomize(false); setSubscriptionOpen(true); }}
                                      className="bg-brand-purple text-white px-6 py-3 rounded-xl font-black text-xs uppercase"
                                  >
                                      {t('customize.upgrade_now')}

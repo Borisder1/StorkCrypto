@@ -89,17 +89,17 @@ const AuthScreen: React.FC = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.5 }}
-            className="fixed inset-0 z-[100] bg-[#020617] flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-[#020617] flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <div className="absolute inset-0 bg-cyber-grid bg-[length:40px_40px] opacity-10"></div>
             
             <div className="flex-1 overflow-y-auto custom-scrollbar w-full flex flex-col items-center justify-center p-6">
-                <div className="w-full max-w-sm relative z-10 flex flex-col items-center my-auto animate-fade-in-up">
+                <div className="w-full max-w-sm relative z-elevated flex flex-col items-center my-auto animate-fade-in-up">
                     
                     {/* Brand Logo Container */}
                     <div className="relative mb-12" onClick={handleSecretTap}>
                         <div className="absolute -inset-6 bg-brand-cyan/20 blur-2xl rounded-full animate-pulse-slow"></div>
-                        <div className="w-40 h-40 rounded-[2.5rem] bg-[#050b14] border-2 border-white/10 flex items-center justify-center shadow-2xl relative z-10 overflow-hidden cursor-pointer">
+                        <div className="w-40 h-40 rounded-[2.5rem] bg-[#050b14] border-2 border-white/10 flex items-center justify-center shadow-2xl relative z-elevated overflow-hidden cursor-pointer">
                             {!imgError ? (
                                 <img 
                                     src={logoUrl}
@@ -143,7 +143,7 @@ const AuthScreen: React.FC = () => {
                         className="w-full h-14 rounded-2xl bg-slate-900 border border-brand-cyan/40 hover:border-brand-cyan text-white relative overflow-hidden group shadow-lg active:scale-[0.98] transition-all mb-4 flex items-center justify-center gap-2 font-orbitron text-xs font-bold tracking-widest uppercase cursor-pointer"
                     >
                         <span className="w-2 h-2 rounded-full bg-brand-cyan animate-ping mr-1"></span>
-                        ЗАПУСТИТИ ТЕРМІНАЛ (WEB DEMO)
+                        {t('auth.guest')}
                     </button>
 
                     {error && <p className="mt-4 text-red-500 text-[10px] font-mono">{error}</p>}
@@ -152,14 +152,14 @@ const AuthScreen: React.FC = () => {
 
             {/* Email Login Modal (Hidden by default, accessed via secret tap) */}
             {isAdminMode && (
-                <div className="fixed inset-0 z-[200] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
+                <div className="fixed inset-0 z-modal bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
                     <div className="bg-brand-card border border-white/10 rounded-3xl p-6 w-full max-w-sm shadow-2xl animate-zoom-in">
                         <div className="flex justify-between items-center mb-6">
                             <div className="flex items-center gap-3">
                                 <UserIcon className="w-6 h-6 text-brand-purple" />
                                 <h2 className="text-white font-black uppercase tracking-widest font-orbitron">Email Access</h2>
                             </div>
-                            <button onClick={() => setIsAdminMode(false)} className="text-slate-400 hover:text-white">✕</button>
+                            <button onClick={() => setIsAdminMode(false)} aria-label="Close" className="text-slate-400 hover:text-white">✕</button>
                         </div>
                         
                         <div className="space-y-4 mb-6">

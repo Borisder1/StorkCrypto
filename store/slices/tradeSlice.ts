@@ -1,7 +1,7 @@
 import { StateCreator } from 'zustand';
-import { StoreState, TradeSlice, Transaction } from '../../types';
+import { StoreState, TradeSlice, Transaction, ShadowTrade } from '../../types';
 import { walletService, ChainType } from '../../services/walletService';
-import { supabase } from '../../services/supabaseClient';
+import { BASELINE_PRICES } from '../../services/priceService';
 import { getTonConnectUI } from '../../services/tonConnectService';
 
 export const createTradeSlice: StateCreator<StoreState, [], [], TradeSlice> = (set, get) => ({
@@ -18,76 +18,123 @@ export const createTradeSlice: StateCreator<StoreState, [], [], TradeSlice> = (s
             };
             return { assets: updatedAssets };
         }
-        return { assets: [...state.assets, { ...asset, volatilityScore: Math.floor(Math.random() * 100) }] };
+        return { assets: [...state.assets, { ...asset, volatilityScore: asset.volatilityScore ?? 50 }] };
     }),
     updateAssetPrice: (ticker, price, change) => set(state => {
-        const updatedAssets = state.assets.map(a => a.ticker === ticker ? { ...a, value: price * a.amount, change } : a);
+        if (!Number.isFinite(price) || price <= 0) return state;
+        const safeChange = Number.isFinite(change) ? change : 0;
+        const updatedAssets = state.assets.map(a => a.ticker === ticker ? { ...a, value: price * a.amount, change: safeChange } : a);
         const updatedPositions = state.positions.map(p => {
             if (p.ticker !== ticker) return p;
-            
-            const pnl = p.side === 'LONG' 
+
+            const pnl = p.side === 'LONG'
                 ? (price - p.entryPrice) * (p.size / p.entryPrice)
                 : (p.entryPrice - price) * (p.size / p.entryPrice);
-            const roi = (pnl / p.amount) * 100;
-            
+            const roi = p.amount > 0 ? (pnl / p.amount) * 100 : 0;
+
             return { ...p, currentPrice: price, pnl, roi };
         });
-        
+
         return { assets: updatedAssets, positions: updatedPositions };
     }),
-    
+
     positions: [],
     openPosition: (ticker, side, margin, leverage, price, tp, sl) => {
+        const state = get();
+        if (!Number.isFinite(margin) || margin <= 0 || !Number.isFinite(price) || price <= 0 || !Number.isFinite(leverage) || leverage < 1) {
+            state.showToast('Invalid order parameters');
+            return;
+        }
+        if (margin > state.userStats.demoBalance) {
+            state.showToast('Insufficient Paper USD balance');
+            return;
+        }
+
+        const liqPrice = side === 'LONG'
+            ? Math.max(0, price * (1 - 1 / leverage))
+            : price * (1 + 1 / leverage);
+
         const newPosition = {
-            id: Math.random().toString(36).substr(2, 9),
-            ticker, side, entryPrice: price, currentPrice: price,
-            amount: margin, leverage, size: margin * leverage,
-            liquidationPrice: side === 'LONG' ? price * (1 - 1/leverage) : price * (1 + 1/leverage),
-            openTime: new Date().toISOString(), pnl: 0, roi: 0, tp, sl
+            id: `pos_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            ticker,
+            side,
+            entryPrice: price,
+            currentPrice: price,
+            amount: margin,
+            leverage,
+            size: margin * leverage,
+            liquidationPrice: liqPrice,
+            openTime: new Date().toISOString(),
+            pnl: 0,
+            roi: 0,
+            tp: tp && Number.isFinite(tp) && tp > 0 ? tp : undefined,
+            sl: sl && Number.isFinite(sl) && sl > 0 ? sl : undefined,
         };
 
-        set(state => ({
-            positions: [...state.positions, newPosition],
-            userStats: { ...state.userStats, demoBalance: state.userStats.demoBalance - margin }
+        set(s => ({
+            positions: [newPosition, ...s.positions],
+            userStats: { ...s.userStats, demoBalance: Math.max(0, s.userStats.demoBalance - margin) }
         }));
-        
+
         get().updateQuestProgress('TRADE', 1);
         get().grantXp(10, 'Trade Executed');
     },
     closePosition: (id, currentPrice) => set(state => {
         const position = state.positions.find(p => p.id === id);
         if (!position) return state;
-        
-        const pnl = position.side === 'LONG' 
-            ? (currentPrice - position.entryPrice) * (position.size / position.entryPrice)
-            : (position.entryPrice - currentPrice) * (position.size / position.entryPrice);
-            
-        const finalReturn = position.amount + pnl;
-        
+
+        const exitPrice = Number.isFinite(currentPrice) && currentPrice > 0 ? currentPrice : position.currentPrice;
+        const rawPnl = position.side === 'LONG'
+            ? (exitPrice - position.entryPrice) * (position.size / position.entryPrice)
+            : (position.entryPrice - exitPrice) * (position.size / position.entryPrice);
+
+        const safePnl = Number.isFinite(rawPnl) ? rawPnl : 0;
+        const clampedPnl = Math.max(-position.amount, safePnl);
+        const finalReturn = Math.max(0, position.amount + clampedPnl);
+
+        const roiPercent = position.amount > 0 ? (clampedPnl / position.amount) * 100 : 0;
+
+        const historyEntry: ShadowTrade = {
+            id: position.id,
+            asset: `${position.ticker} (${position.side} ${position.leverage}x)`,
+            ticker: position.ticker,
+            side: position.side,
+            entry: position.entryPrice,
+            exit: exitPrice,
+            pnl: clampedPnl,
+            roi: Number.isFinite(roiPercent) ? roiPercent : 0,
+            timestamp: new Date().toISOString(),
+            aiComment: clampedPnl >= 0 ? 'Closed in profit' : 'Risk stop triggered',
+        };
+
         return {
             positions: state.positions.filter(p => p.id !== id),
-            userStats: { ...state.userStats, demoBalance: state.userStats.demoBalance + finalReturn }
+            userStats: {
+                ...state.userStats,
+                demoBalance: state.userStats.demoBalance + finalReturn,
+                shadowHistory: [historyEntry, ...(state.userStats.shadowHistory || [])].slice(0, 100),
+            }
         };
     }),
-    
+
     wallet: { isConnected: false, address: null, totalValueUsd: 0, isSyncing: false, txHistory: [] },
-    
+
     connectWallet: async (address, walletType, chain) => {
-        set(state => ({ 
-            wallet: { 
-                ...state.wallet, 
-                isConnected: true, 
-                address, 
-                walletType, 
+        set(state => ({
+            wallet: {
+                ...state.wallet,
+                isConnected: true,
+                address,
+                walletType,
                 chain,
                 isSyncing: true
-            } 
+            }
         }));
-        
+
         get().grantXp(100, 'Web3_Handshake');
         await get().syncChainAssets();
     },
-    
+
     disconnectWallet: () => {
         try {
             const tonConnect = getTonConnectUI();
@@ -95,35 +142,35 @@ export const createTradeSlice: StateCreator<StoreState, [], [], TradeSlice> = (s
                 tonConnect.disconnect().catch(() => {});
             }
         } catch {}
-        set(state => ({ 
+        set(state => ({
             wallet: { isConnected: false, address: null, totalValueUsd: 0, isSyncing: false, txHistory: [] },
-            assets: state.assets.filter(a => !['TON', 'USDT'].includes(a.ticker)) 
+            assets: state.assets.filter(a => !['TON', 'USDT'].includes(a.ticker))
         }));
     },
-    
+
     syncChainAssets: async () => {
         const { isConnected, address, chain } = get().wallet;
         if (!isConnected || !address) return;
-        
+
         set(state => ({ wallet: { ...state.wallet, isSyncing: true } }));
-        
+
         try {
             const chainAssets = await walletService.fetchAssetsFromChain(address, chain as ChainType);
             let totalValue = 0;
-            
+
             chainAssets.forEach(ca => {
                 totalValue += ca.value;
-                get().addAsset({ 
-                    name: ca.name, 
-                    ticker: ca.ticker, 
-                    icon: ca.icon || ca.ticker.toLowerCase(), 
-                    amount: ca.amount, 
-                    value: ca.value, 
-                    change: ca.change || 0, 
-                    buyPrice: ca.buyPrice 
+                get().addAsset({
+                    name: ca.name,
+                    ticker: ca.ticker,
+                    icon: ca.icon || ca.ticker.toLowerCase(),
+                    amount: ca.amount,
+                    value: ca.value,
+                    change: ca.change || 0,
+                    buyPrice: ca.buyPrice
                 });
             });
-            
+
             set(state => ({ wallet: { ...state.wallet, totalValueUsd: totalValue, isSyncing: false } }));
             get().showToast(`${chain} Assets Synced`);
         } catch (e) {
@@ -132,79 +179,120 @@ export const createTradeSlice: StateCreator<StoreState, [], [], TradeSlice> = (s
             get().showToast('Chain Sync Failed');
         }
     },
-    
+
     swapState: { isOpen: false, fromToken: 'TON', toToken: 'USDT' },
     openSwap: (from, to, amount) => set({ swapState: { isOpen: true, fromToken: from, toToken: to, amount } }),
     closeSwap: () => set({ swapState: { isOpen: false, fromToken: 'TON', toToken: 'USDT', amount: undefined } }),
     executeSwap: async (from: string, to: string, amount: number, toAmount: number) => {
-        // Find existing assets to update
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(toAmount) || toAmount <= 0 || from === to) {
+            get().showToast('Invalid swap amount');
+            return { success: false };
+        }
+
         const state = get();
-        
-        const removeAmount = amount;
-        const addAmount = toAmount;
-        
-        let success = true;
-        
+        const fromUpper = from.toUpperCase();
+        const toUpper = to.toUpperCase();
+        const fromAsset = state.assets.find(a => a.ticker.toUpperCase() === fromUpper);
+
+        let useDemoUsdt = false;
+        if (fromAsset) {
+            if (fromAsset.amount < amount) {
+                if (fromUpper === 'USDT' && state.userStats.demoBalance >= amount) {
+                    useDemoUsdt = true;
+                } else {
+                    get().showToast(`Insufficient ${fromUpper} balance`);
+                    return { success: false };
+                }
+            }
+        } else if (fromUpper === 'USDT' && state.userStats.demoBalance >= amount) {
+            useDemoUsdt = true;
+        } else {
+            get().showToast(`Insufficient ${fromUpper} balance`);
+            return { success: false };
+        }
+
+        const getUnitPriceUsd = (ticker: string): number => {
+            if (ticker === 'USDT' || ticker === 'USDC') return 1;
+            const existing = state.assets.find(a => a.ticker.toUpperCase() === ticker);
+            if (existing && existing.amount > 0 && existing.value > 0) {
+                return existing.value / existing.amount;
+            }
+            return BASELINE_PRICES[ticker]?.usd || existing?.buyPrice || 1;
+        };
+
+        const toUnitPrice = getUnitPriceUsd(toUpper);
+        const addedUsdValue = toAmount * toUnitPrice;
+
         set(s => {
             const newAssets = [...s.assets];
-            
-            // Deduct fromToken
-            const fromIndex = newAssets.findIndex(a => a.ticker === from);
-            if (fromIndex !== -1) {
-                newAssets[fromIndex] = {
-                    ...newAssets[fromIndex],
-                    amount: newAssets[fromIndex].amount - removeAmount,
-                    value: (newAssets[fromIndex].amount - removeAmount) * (newAssets[fromIndex].value / newAssets[fromIndex].amount) // Keep price same
-                };
+            let nextDemoBalance = s.userStats.demoBalance;
+
+            if (useDemoUsdt) {
+                nextDemoBalance = Math.max(0, nextDemoBalance - amount);
             } else {
-                // If we don't have it, we shouldn't be able to swap, but let's allow it in demo
-                // success = false;
+                const fromIndex = newAssets.findIndex(a => a.ticker.toUpperCase() === fromUpper);
+                if (fromIndex !== -1) {
+                    const prev = newAssets[fromIndex];
+                    const unitPrice = prev.amount > 0 ? prev.value / prev.amount : getUnitPriceUsd(fromUpper);
+                    const nextAmount = Math.max(0, prev.amount - amount);
+                    if (nextAmount <= 1e-9) {
+                        newAssets.splice(fromIndex, 1);
+                    } else {
+                        newAssets[fromIndex] = {
+                            ...prev,
+                            amount: nextAmount,
+                            value: nextAmount * unitPrice,
+                        };
+                    }
+                }
             }
-            
-            // Add toToken
-            const toIndex = newAssets.findIndex(a => a.ticker === to);
+
+            const toIndex = newAssets.findIndex(a => a.ticker.toUpperCase() === toUpper);
             if (toIndex !== -1) {
+                const prevTo = newAssets[toIndex];
                 newAssets[toIndex] = {
-                    ...newAssets[toIndex],
-                    amount: newAssets[toIndex].amount + addAmount,
-                    value: newAssets[toIndex].value + (addAmount * (s.assets.find(x => x.ticker === to)?.buyPrice || 1)) // estimate value addition
+                    ...prevTo,
+                    amount: prevTo.amount + toAmount,
+                    value: prevTo.value + addedUsdValue,
                 };
             } else {
-                 newAssets.push({
-                     name: to,
-                     ticker: to,
-                     amount: addAmount,
-                     value: addAmount * 1, // Assume $1 for demo if unknown
-                     icon: to.toLowerCase(),
-                     buyPrice: 1,
-                     change: 0
-                 })
+                newAssets.push({
+                    name: toUpper,
+                    ticker: toUpper,
+                    amount: toAmount,
+                    value: addedUsdValue,
+                    icon: toUpper.toLowerCase(),
+                    buyPrice: toUnitPrice,
+                    change: BASELINE_PRICES[toUpper]?.change || 0,
+                });
             }
-            
-            // add to transaction history
+
             const newTx: Transaction = {
-                id: Date.now().toString(),
-                type: 'RECEIVE', // SWAP
-                asset: to,
-                amount: addAmount,
+                id: `swap_${Date.now()}`,
+                type: 'SWAP',
+                asset: `${fromUpper} → ${toUpper}`,
+                amount: toAmount,
+                counterparty: `${amount.toFixed(4)} ${fromUpper}`,
                 status: 'CONFIRMED',
                 timestamp: new Date().toISOString(),
-                hash: 'SIMULATED_SWAP_' + Date.now()
+                hash: `PAPER_SWAP_${Date.now()}`
             };
-            
+
             return {
                 assets: newAssets,
+                userStats: {
+                    ...s.userStats,
+                    demoBalance: nextDemoBalance,
+                },
                 wallet: {
                     ...s.wallet,
-                    txHistory: [newTx, ...s.wallet.txHistory]
+                    txHistory: [newTx, ...s.wallet.txHistory].slice(0, 100),
                 }
             };
         });
 
-        if (success) {
-            get().updateQuestProgress('TRADE', 1);
-        }
-        
-        return { success };
+        get().updateQuestProgress('TRADE', 1);
+        get().grantXp(15, 'Paper Swap Executed');
+        return { success: true };
     },
 });

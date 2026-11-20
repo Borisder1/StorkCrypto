@@ -1,7 +1,6 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'motion/react';
-import { ShieldIcon, ChevronRightIcon, ActivityIcon, FileTextIcon, LinkIcon, BarChartIcon, BotIcon, ZapIcon, GlobeIcon, MoonIcon, StorkIcon, VolumeIcon, VolumeXIcon, BrainIcon } from '../icons';
+import { ShieldIcon, ChevronRightIcon, ActivityIcon, FileTextIcon, LinkIcon, BarChartIcon, BotIcon, ZapIcon, GlobeIcon, MoonIcon, StorkIcon, VolumeIcon, VolumeXIcon, BrainIcon, UserIcon } from '../icons';
 import { useStore } from '../../store';
 import { getTranslation } from '../../utils/translations';
 import { soundscapes } from '../../utils/audio';
@@ -16,10 +15,12 @@ import AvatarSelectionModal from '../AvatarSelectionModal';
 import { triggerHaptic } from '../../utils/haptics';
 import { TacticalBackground } from '../TacticalBackground';
 import UpgradeBanner from '../UpgradeBanner';
-import { HelpIndicator } from '../HelpIndicator';
+import { HelpIndicator, closeAllHelpModals } from '../HelpIndicator';
+import { resolveTelegramAvatarUrl, resolveTelegramDisplayName, getTelegramUser } from '../../utils/telegram';
 
 import TwoFactorModal from '../TwoFactorModal';
 import QuestWidget from '../QuestWidget';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
 
 const StatItem: React.FC<{ label: string; value: string; sub: string; color: string }> = ({ label, value, sub, color }) => (
     <div className="bg-brand-card/40 backdrop-blur-xl shadow-inner border border-white/5 rounded-3xl p-4 flex flex-col items-center justify-center text-center h-28 group hover:border-white/20 transition-all">
@@ -31,7 +32,8 @@ const StatItem: React.FC<{ label: string; value: string; sub: string; color: str
 
 const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const { settings, updateSettings, userStats, updateUserStats, assets, exportData, wallet, disconnectWallet, logout, showAdInquiry, setShowAdInquiry, showToast, checkTrialStatus, hasProAccess, redeemXpForPro, setShowLeaderboard, isSubscriptionOpen, setSubscriptionOpen } = useStore();
-    const [avatarUrl, setAvatarUrl] = useState<string | null>(userStats.avatarUrl || localStorage.getItem('stork_user_avatar'));
+    const [avatarUrl, setAvatarUrl] = useState<string | null>(() => resolveTelegramAvatarUrl(userStats.avatarUrl, userStats.username));
+    const [avatarImgError, setAvatarImgError] = useState(false);
     
     // Modals state
     const [showWalletModal, setShowWalletModal] = useState(false);
@@ -41,11 +43,37 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const [showAvatarModal, setShowAvatarModal] = useState(false);
     const [showTwoFactor, setShowTwoFactor] = useState(false);
     const [showLegalModal, setShowLegalModal] = useState<'terms' | 'privacy' | null>(null);
+    const [confirmXpRedeem, setConfirmXpRedeem] = useState(false);
     const [strategyStats, setStrategyStats] = useState<Record<string, { wins: number, total: number }>>({});
+    const { canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
 
-    // Invariant: Close wallet chooser & all secondary overlays when subscription opens
+    useEffect(() => {
+        if (!showLegalModal) return;
+        const onEsc = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setShowLegalModal(null);
+        };
+        window.addEventListener('keydown', onEsc);
+        return () => window.removeEventListener('keydown', onEsc);
+    }, [showLegalModal]);
+
+    // Invariant: Close wallet chooser & all secondary overlays when subscription or help modal opens
+    useEffect(() => {
+        const handleCloseLocal = () => {
+            setShowWalletModal(false);
+            setShowTxHistory(false);
+            setShowAdminPanel(false);
+            setShowSubscription(false);
+            setShowAvatarModal(false);
+            setShowTwoFactor(false);
+            setShowLegalModal(null);
+        };
+        window.addEventListener('stork_close_local_modals', handleCloseLocal);
+        return () => window.removeEventListener('stork_close_local_modals', handleCloseLocal);
+    }, []);
+
     useEffect(() => {
         if (isSubscriptionOpen || showSubscription) {
+            closeAllHelpModals();
             setShowWalletModal(false);
             setShowTxHistory(false);
             setShowAdminPanel(false);
@@ -71,10 +99,33 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
     // NEW: Handle saving the selected avatar
     const handleAvatarUpdate = (newAvatarUrl: string) => {
+        setAvatarImgError(false);
         setAvatarUrl(newAvatarUrl);
         updateUserStats({ avatarUrl: newAvatarUrl });
         localStorage.setItem('stork_user_avatar', newAvatarUrl);
         showToast(t('profile.identity_updated'));
+    };
+
+    const tgIdentity = resolveTelegramDisplayName(userStats, t('profile.operator'));
+    const effectiveAvatar = !avatarImgError ? (avatarUrl || resolveTelegramAvatarUrl(userStats.avatarUrl, userStats.username)) : null;
+
+    const handleSyncFromTelegram = () => {
+        triggerHaptic('selection');
+        const tgUser = getTelegramUser();
+        const tgPhoto = resolveTelegramAvatarUrl(tgUser?.photo_url || null, tgUser?.username || userStats.username);
+        if (tgPhoto) {
+            setAvatarImgError(false);
+            setAvatarUrl(tgPhoto);
+            updateUserStats({
+                avatarUrl: tgPhoto,
+                ...(tgUser?.first_name ? { firstName: tgUser.first_name } : {}),
+                ...(tgUser?.username ? { username: tgUser.username } : {}),
+            });
+            localStorage.setItem('stork_user_avatar', tgPhoto);
+            showToast(t('profile.identity_updated'));
+        } else {
+            setShowAvatarModal(true);
+        }
     };
 
     const nextLevelXp = userStats.level * 500;
@@ -95,10 +146,15 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             showToast(t('profile.insufficient_xp'));
             return;
         }
-        if (window.confirm(t('profile.exchange_xp_confirm').replace('{cost}', cost.toString()))) {
-            triggerHaptic('success');
-            redeemXpForPro(1);
+        if (!confirmXpRedeem) {
+            triggerHaptic('selection');
+            setConfirmXpRedeem(true);
+            setTimeout(() => setConfirmXpRedeem(false), 5000);
+            return;
         }
+        setConfirmXpRedeem(false);
+        triggerHaptic('success');
+        redeemXpForPro(1);
     };
 
     // Calculate Trial/Sub visual data
@@ -115,7 +171,7 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
         if (isPaid) {
             const daysLeft = Math.ceil(diff / (1000 * 60 * 60 * 24));
-            timeLeftString = `ОПЛАЧЕНО (${userStats.subscriptionTier}) • ${daysLeft} дн.`;
+            timeLeftString = t('profile.paid_status').replace('{time}', `${userStats.subscriptionTier} · ${daysLeft}d`);
             progress = Math.min(100, Math.max(10, (diff / (30 * 24 * 60 * 60 * 1000)) * 100));
         } else if (isTrial) {
             const maxTrialMs = 3 * 24 * 60 * 60 * 1000; // 3 days max trial period
@@ -124,7 +180,7 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             
             const d = Math.floor(cappedDiff / (1000 * 60 * 60 * 24));
             const h = Math.floor((cappedDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            timeLeftString = `ПРОБНИЙ ПЕРІОД (3 дні) • ${d}д ${h}год`;
+            timeLeftString = `${t('profile.trial_status')} · ${t('profile.remaining').replace('{days}', String(d)).replace('{hours}', String(h))}`;
         } else {
             timeLeftString = t('profile.restricted_access');
             progress = 0;
@@ -139,14 +195,15 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[110] bg-brand-bg flex flex-col overflow-hidden transition-colors duration-500 h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden transition-colors duration-500 h-[100dvh] w-full"
         >
             <TacticalBackground />
             
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose?.(); }}
+                        aria-label={t('common.back')}
                         className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 active:scale-90 transition-all shadow-lg"
                     >
                         <ChevronRightIcon className="w-6 h-6 rotate-180" />
@@ -186,26 +243,56 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                     </div>
 
                     <div className="relative z-10 p-6 flex flex-col items-center">
-                        {/* Avatar */}
-                        <div className="relative mb-4 group cursor-pointer active:scale-95 transition-transform" onClick={() => setShowAvatarModal(true)}>
-                            <div className={`absolute -inset-3 blur-xl opacity-40 rounded-full transition-colors ${subData.isPaid ? 'bg-brand-purple' : subData.isTrial ? 'bg-brand-green' : 'bg-slate-500'}`}></div>
-                            <div className={`w-28 h-28 rounded-full bg-brand-bg border-4 flex items-center justify-center overflow-hidden shadow-2xl relative z-10 ${subData.isPaid ? 'border-brand-purple' : subData.isTrial ? 'border-brand-green' : 'border-slate-700'}`}>
-                                {avatarUrl ? <img src={avatarUrl} alt="User Avatar" className="w-full h-full object-cover" /> :
-                                <div className="text-4xl font-black text-slate-700 font-orbitron">{userStats.firstName ? userStats.firstName[0] : 'OP'}</div>}
+                        {/* Avatar + Telegram Sync */}
+                        <div className="relative mb-3 group cursor-pointer active:scale-95 transition-transform" onClick={() => setShowAvatarModal(true)}>
+                            <div className={`absolute -inset-3 blur-xl opacity-40 rounded-full transition-colors ${subData.isPaid ? 'bg-brand-purple' : subData.isTrial ? 'bg-brand-green' : 'bg-brand-cyan'}`}></div>
+                            <div className={`w-28 h-28 rounded-full bg-brand-bg border-4 flex items-center justify-center overflow-hidden shadow-2xl relative z-10 ${subData.isPaid ? 'border-brand-purple' : subData.isTrial ? 'border-brand-green' : 'border-brand-cyan/60'}`}>
+                                {effectiveAvatar ? (
+                                    <img
+                                        src={effectiveAvatar}
+                                        alt={tgIdentity.displayName}
+                                        onError={() => setAvatarImgError(true)}
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    <div className="flex flex-col items-center justify-center text-brand-cyan">
+                                        <UserIcon className="w-10 h-10 mb-0.5 text-brand-cyan" />
+                                        <span className="text-xs font-black font-orbitron">
+                                            {(tgIdentity.displayName || 'OP').slice(0, 2).toUpperCase()}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
-                            <div className={`absolute bottom-0 right-0 w-8 h-8 rounded-full border-4 border-[#020617] flex items-center justify-center z-20 bg-brand-card text-white hover:bg-brand-cyan hover:text-black transition-colors`}>
+                            <div className="absolute bottom-0 right-0 w-8 h-8 rounded-full border-4 border-[#020617] flex items-center justify-center z-20 bg-brand-card text-white hover:bg-brand-cyan hover:text-black transition-colors">
                                 <div className="text-[14px] font-bold">+</div>
                             </div>
                         </div>
 
+                        <div className="flex items-center gap-2 mb-3">
+                            <button
+                                type="button"
+                                onClick={handleSyncFromTelegram}
+                                className="px-2.5 py-1 rounded-lg bg-brand-cyan/10 hover:bg-brand-cyan/20 border border-brand-cyan/30 text-[9px] font-mono font-bold text-brand-cyan uppercase tracking-wider transition-all"
+                            >
+                                ✈️ Telegram Avatar
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowAvatarModal(true)}
+                                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[9px] font-mono font-bold text-slate-300 uppercase tracking-wider transition-all"
+                            >
+                                {t('avatar.title')}
+                            </button>
+                        </div>
+
                         {/* NAME DISPLAY */}
                         <h2 className="text-2xl font-black text-white font-orbitron uppercase tracking-tighter mb-1 flex items-center gap-2">
-                            {userStats.firstName || t('profile.operator')} {userStats.subscriptionTier !== 'FREE' && <span className="text-xs bg-brand-purple px-1.5 rounded text-white">PRO</span>}
+                            {tgIdentity.displayName} {userStats.subscriptionTier !== 'FREE' && <span className="text-xs bg-brand-purple px-1.5 rounded text-white">PRO</span>}
                         </h2>
                         
                         <div className="flex items-center gap-2 mb-6">
-                            <p className="text-[9px] text-slate-500 font-mono tracking-widest uppercase">
-                                ID: {userStats.username ? `@${userStats.username}` : deviceId.slice(0, 8) + '...'}
+                            <p className="text-[9px] text-slate-400 font-mono tracking-widest uppercase">
+                                ID: {tgIdentity.handle || deviceId.slice(0, 8) + '...'}
                             </p>
                             {/* CLOUD SYNC INDICATOR */}
                             <div className="flex items-center gap-1 bg-green-900/20 px-1.5 py-0.5 rounded border border-green-500/20">
@@ -227,12 +314,15 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
                         {/* XP REDEMPTION (Black Market) */}
                         <button 
+                            type="button"
                             onClick={handleXpRedeem}
-                            className="bg-black/40 border border-brand-purple/30 rounded-xl px-4 py-2 flex items-center gap-3 hover:bg-brand-purple/10 transition-colors shadow-lg active:scale-95"
+                            className={`rounded-xl px-4 py-2 flex items-center gap-3 transition-colors shadow-lg active:scale-95 border ${confirmXpRedeem ? 'bg-brand-purple/25 border-brand-purple text-white' : 'bg-black/40 border-brand-purple/30 hover:bg-brand-purple/10'}`}
                         >
                             <ZapIcon className="w-4 h-4 text-brand-purple" />
                             <div className="text-left">
-                                <span className="block text-[8px] font-black text-slate-400 uppercase tracking-wide">{t('profile.black_market')}</span>
+                                <span className="block text-[8px] font-black text-slate-400 uppercase tracking-wide">
+                                    {confirmXpRedeem ? t('profile.exchange_xp_confirm').replace('{cost}', (settings.xpToProRate || 500).toString()) : t('profile.black_market')}
+                                </span>
                                 <span className="block text-[9px] font-mono text-white">
                                     {t('profile.xp_rate').replace('{rate}', (settings.xpToProRate || 500).toString())}
                                 </span>
@@ -266,8 +356,8 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                 <ShieldIcon className="w-6 h-6 text-brand-purple" />
                             </div>
                             <div className="text-left">
-                                <h3 className="text-sm font-black text-white font-orbitron uppercase tracking-widest">GLOBAL TOP</h3>
-                                <p className="text-[10px] text-brand-purple font-mono uppercase mt-1">Operator Leaderboard</p>
+                                <h3 className="text-sm font-black text-white font-orbitron uppercase tracking-widest">{t('profile.leaderboard_title')}</h3>
+                                <p className="text-[10px] text-brand-purple font-mono uppercase mt-1">{t('profile.leaderboard_sub')}</p>
                             </div>
                         </div>
                         <ChevronRightIcon className="w-5 h-5 text-slate-500" />
@@ -358,12 +448,12 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                     className="bg-brand-card/40 border border-white/5 rounded-[2.5rem] p-6 mb-8 shadow-inner relative overflow-hidden"
                 >
                     <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] font-orbitron flex items-center gap-2 mb-6">
-                        <BrainIcon className="w-4 h-4 text-brand-cyan" /> Neural_Feedback_Loop
+                        <BrainIcon className="w-4 h-4 text-brand-cyan" /> {t('profile.feedback_loop')}
                     </h3>
                     
                     {Object.keys(strategyStats).length === 0 ? (
                         <div className="py-6 text-center border border-dashed border-white/10 rounded-2xl opacity-50">
-                            <p className="text-[10px] font-mono text-slate-400 uppercase">Awaiting signal resolution...</p>
+                            <p className="text-[10px] font-mono text-slate-400 uppercase">{t('profile.awaiting_signals')}</p>
                         </div>
                     ) : (
                         <div className="space-y-3">
@@ -519,23 +609,25 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         {/* Theme Mode (Density / Outdoor Sunlight) */}
                         <div>
                             <p className="text-[9px] text-slate-500 font-bold uppercase mb-2 ml-1">{t('profile.visual_density')}</p>
-                            <div className="grid grid-cols-2 gap-1 bg-black/40 p-1 rounded-xl border border-white/5">
-                                <button onClick={() => { updateSettings({ themeMode: 'midnight' }); triggerHaptic('selection'); }} className={`py-2 px-1 rounded-lg text-[9px] font-black uppercase transition-all ${settings.themeMode === 'midnight' ? 'bg-slate-900 text-white border border-slate-700' : 'text-slate-500'}`}>{t('profile.midnight')}</button>
-                                <button onClick={() => { updateSettings({ themeMode: 'twilight' }); triggerHaptic('selection'); }} className={`py-2 px-1 rounded-lg text-[9px] font-black uppercase transition-all ${settings.themeMode === 'twilight' ? 'bg-slate-800 text-white border border-slate-600' : 'text-slate-500'}`}>{t('profile.twilight')}</button>
-                                <button onClick={() => { updateSettings({ themeMode: 'concrete' }); triggerHaptic('selection'); }} className={`py-2 px-1 rounded-lg text-[9px] font-black uppercase transition-all ${settings.themeMode === 'concrete' ? 'bg-zinc-800 text-white border border-zinc-600' : 'text-slate-500'}`}>{t('profile.graphite')}</button>
-                                <button onClick={() => { updateSettings({ themeMode: 'daylight' }); triggerHaptic('selection'); }} className={`py-2 px-1 rounded-lg text-[9px] font-black uppercase transition-all ${settings.themeMode === 'daylight' ? 'bg-amber-400 text-black font-bold shadow-lg' : 'text-slate-500'}`}>{t('profile.daylight')}</button>
+                            <div className="grid grid-cols-2 gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/10">
+                                <button type="button" aria-pressed={settings.themeMode === 'midnight'} onClick={() => { updateSettings({ themeMode: 'midnight' }); triggerHaptic('selection'); }} className={`min-h-[38px] py-2 px-2 rounded-lg text-[10px] font-black uppercase transition-all ${settings.themeMode === 'midnight' ? 'bg-brand-cyan text-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t('profile.midnight')}</button>
+                                <button type="button" aria-pressed={settings.themeMode === 'twilight'} onClick={() => { updateSettings({ themeMode: 'twilight' }); triggerHaptic('selection'); }} className={`min-h-[38px] py-2 px-2 rounded-lg text-[10px] font-black uppercase transition-all ${settings.themeMode === 'twilight' ? 'bg-brand-cyan text-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t('profile.twilight')}</button>
+                                <button type="button" aria-pressed={settings.themeMode === 'concrete'} onClick={() => { updateSettings({ themeMode: 'concrete' }); triggerHaptic('selection'); }} className={`min-h-[38px] py-2 px-2 rounded-lg text-[10px] font-black uppercase transition-all ${settings.themeMode === 'concrete' ? 'bg-brand-cyan text-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t('profile.graphite')}</button>
+                                <button type="button" aria-pressed={settings.themeMode === 'daylight'} onClick={() => { updateSettings({ themeMode: 'daylight' }); triggerHaptic('selection'); }} className={`min-h-[38px] py-2 px-2 rounded-lg text-[10px] font-black uppercase transition-all ${settings.themeMode === 'daylight' ? 'bg-amber-400 text-black font-bold shadow-md' : 'text-slate-400 hover:text-white'}`}>{t('profile.daylight')}</button>
                             </div>
                         </div>
 
                         {/* Theme Color */}
                         <div>
                             <p className="text-[9px] text-slate-500 font-bold uppercase mb-2 ml-1">{t('profile.theme')}</p>
-                            <div className="flex bg-black/40 p-1 rounded-xl border border-white/5">
+                            <div className="flex gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/10">
                                 {['cyan', 'purple', 'green'].map(theme => (
                                     <button 
                                         key={theme} 
+                                        type="button"
+                                        aria-pressed={settings.theme === theme}
                                         onClick={() => { updateSettings({ theme: theme as any }); triggerHaptic('selection'); }}
-                                        className={`flex-1 py-2 rounded-lg text-[10px] font-black font-orbitron transition-all uppercase ${settings.theme === theme ? (theme === 'cyan' ? 'bg-brand-cyan text-black' : theme === 'purple' ? 'bg-brand-purple text-white' : 'bg-brand-green text-black') : 'text-slate-500 hover:text-white'}`}
+                                        className={`flex-1 min-h-[38px] py-2 rounded-lg text-[10px] font-black font-orbitron transition-all uppercase ${settings.theme === theme ? (theme === 'cyan' ? 'bg-brand-cyan text-black shadow-md' : theme === 'purple' ? 'bg-brand-purple text-white shadow-md' : 'bg-brand-green text-black shadow-md') : 'text-slate-400 hover:text-white'}`}
                                     >
                                         {theme}
                                     </button>
@@ -546,17 +638,51 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         {/* Language */}
                         <div>
                             <p className="text-[9px] text-slate-500 font-bold uppercase mb-2 ml-1">{t('profile.language')}</p>
-                            <div className="flex bg-black/40 p-1 rounded-xl border border-white/5">
-                                {['en', 'ua', 'pl'].map(lang => (
-                                    <button 
-                                        key={lang} 
-                                        onClick={() => { updateSettings({ language: lang as any }); triggerHaptic('selection'); }}
-                                        className={`flex-1 py-2 rounded-lg text-[10px] font-black font-orbitron transition-all uppercase ${settings.language === lang ? 'bg-brand-purple text-white shadow-lg' : 'text-slate-500 hover:text-white'}`}
-                                    >
-                                        {lang}
-                                    </button>
-                                ))}
+                            <div className="grid grid-cols-4 gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/10">
+                                {['uk', 'en', 'pl', 'ru'].map(lang => {
+                                    const normalizedActive = (settings.language as string) === 'ua' ? 'uk' : settings.language;
+                                    const label = lang === 'uk' ? 'UA' : lang.toUpperCase();
+                                    return (
+                                        <button 
+                                            key={lang} 
+                                            type="button"
+                                            aria-pressed={normalizedActive === lang}
+                                            onClick={() => { 
+                                                updateSettings({ language: lang as any }); 
+                                                triggerHaptic('selection'); 
+                                                try {
+                                                    const acadLang = lang === 'ru' ? 'ru' : lang === 'uk' ? 'uk' : 'en';
+                                                    localStorage.setItem('stork_academy_lang', acadLang);
+                                                    window.dispatchEvent(new Event('stork_academy_lang_changed'));
+                                                } catch {}
+                                            }}
+                                            className={`min-h-[38px] py-2 rounded-lg text-[10px] font-black font-orbitron transition-all uppercase ${normalizedActive === lang ? 'bg-brand-purple text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                                        >
+                                            {label}
+                                        </button>
+                                    );
+                                })}
                             </div>
+                        </div>
+
+                        {/* PWA Install & Offline Readiness */}
+                        <div className="bg-black/40 p-4 rounded-2xl border border-white/5 space-y-2">
+                            <p className="text-[9px] text-slate-400 font-bold uppercase font-orbitron tracking-wider">{t('profile.pwa_title')}</p>
+                            {isInstalled ? (
+                                <p className="text-[11px] font-mono text-brand-green">✓ {t('profile.pwa_installed')}</p>
+                            ) : canInstall ? (
+                                <button
+                                    type="button"
+                                    onClick={() => { triggerHaptic('medium'); promptInstall(); }}
+                                    className="w-full py-2.5 rounded-xl bg-brand-cyan text-black font-orbitron font-black text-[10px] uppercase tracking-wider hover:bg-white transition-colors"
+                                >
+                                    📲 {t('profile.pwa_install_btn')}
+                                </button>
+                            ) : isIOS ? (
+                                <p className="text-[10px] font-mono text-slate-300">{t('profile.pwa_ios_hint')}</p>
+                            ) : (
+                                <p className="text-[10px] font-mono text-slate-400">● {t('profile.pwa_ready')}</p>
+                            )}
                         </div>
 
                         {/* Risk */}
@@ -653,36 +779,36 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                     <div className="text-left mb-4 p-4 rounded-2xl bg-black/60 border border-amber-500/20 text-slate-300 font-mono text-[10px] leading-relaxed">
                         <div className="flex items-center gap-1.5 text-amber-400 font-bold uppercase mb-1.5">
                             <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                            <span>Відмова від відповідальності (Risk Disclaimer)</span>
+                            <span>{t('profile.disclaimer_title')}</span>
                         </div>
                         <p className="text-slate-400 mb-2">
-                            StorkCrypto — аналітичний та освітній термінал. Торгові сигнали, математичні моделі та оцінки штучного інтелекту не є фінансовими консультаціями, інвестиційними порадами чи закликами до дії. Минула дохідність не гарантує майбутніх результатів. Будь-які інвестиції в цифрові активи пов'язані з високим ризиком повної втрати капіталу.
+                            {t('disclaimer.text')}
                         </p>
                         <p className="text-[9px] text-slate-500">
-                            Партнерські матеріали та спонсоровані квести завжди маркуються міткою SPONSORED.
+                            SPONSORED
                         </p>
                     </div>
 
                     {/* Support & Legal Links */}
                     <div className="space-y-3 text-xs font-mono text-slate-300">
                         <p className="flex justify-between items-center border-b border-white/5 pb-2">
-                            <span className="text-slate-500">Служба підтримки</span> 
+                            <span className="text-slate-500">{t('profile.support_label')}</span> 
                             <a href="https://t.me/storkcrypto" target="_blank" rel="noopener noreferrer" className="font-bold text-brand-cyan hover:underline flex items-center gap-1">
                                 <span>@storkcrypto</span>
                                 <span className="text-[9px] bg-brand-cyan/10 text-brand-cyan px-1.5 py-0.5 rounded">24/7 Support</span>
                             </a>
                         </p>
                         <p className="flex justify-between items-center border-b border-white/5 pb-2">
-                            <span className="text-slate-500">Контактний email</span> 
+                            <span className="text-slate-500">{t('profile.email')}</span> 
                             <a href="mailto:contact@storkcrypto.io" className="font-bold text-slate-300 hover:text-white hover:underline">contact@storkcrypto.io</a>
                         </p>
                         <p className="flex justify-between items-center border-b border-white/5 pb-2">
-                            <span className="text-slate-500">Умови використання</span> 
-                            <span className="font-bold text-brand-purple cursor-pointer hover:underline" onClick={() => setShowLegalModal('terms')}>Terms of Service</span>
+                            <span className="text-slate-500">{t('profile.terms_label')}</span> 
+                            <button type="button" className="font-bold text-brand-purple cursor-pointer hover:underline" onClick={() => { closeAllHelpModals(); setShowLegalModal('terms'); }}>{t('profile.terms_label')}</button>
                         </p>
                         <p className="flex justify-between items-center pb-2">
-                            <span className="text-slate-500">Політика приватності</span> 
-                            <span className="font-bold text-brand-purple cursor-pointer hover:underline" onClick={() => setShowLegalModal('privacy')}>Privacy Policy</span>
+                            <span className="text-slate-500">{t('profile.privacy_label')}</span> 
+                            <button type="button" className="font-bold text-brand-purple cursor-pointer hover:underline" onClick={() => { closeAllHelpModals(); setShowLegalModal('privacy'); }}>{t('profile.privacy_label')}</button>
                         </p>
                     </div>
                 </motion.div>
@@ -701,16 +827,17 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                 <div 
                     role="dialog"
                     aria-modal="true"
-                    aria-label={showLegalModal === 'terms' ? 'Умови використання' : 'Політика конфіденційності'}
-                    className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md"
+                    aria-label={showLegalModal === 'terms' ? t('profile.terms_label') : t('profile.privacy_label')}
+                    className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-black/85 backdrop-blur-md"
                 >
                     <div className="w-full max-w-md bg-[#050b14] border border-white/20 rounded-3xl p-6 shadow-2xl relative max-h-[85vh] flex flex-col">
                         <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
                             <h3 className="font-orbitron font-bold text-sm text-white uppercase tracking-wider">
-                                {showLegalModal === 'terms' ? 'Умови використання (Terms)' : 'Політика конфіденційності (Privacy)'}
+                                {showLegalModal === 'terms' ? t('profile.terms_label') : t('profile.privacy_label')}
                             </h3>
                             <button
                                 onClick={() => setShowLegalModal(null)}
+                                aria-label={t('common.close')}
                                 className="w-8 h-8 rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold"
                             >
                                 ✕
@@ -718,30 +845,16 @@ const ProfileScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         </div>
                         <div className="overflow-y-auto custom-scrollbar flex-1 text-xs text-slate-300 font-mono leading-relaxed space-y-3 pr-1">
                             {showLegalModal === 'terms' ? (
-                                <>
-                                    <p className="font-bold text-white">1. Загальні положення</p>
-                                    <p>StorkCrypto надає інформаційно-аналітичний інтерфейс для моніторингу відкритих блокчейн-даних. Сервіс не є брокером, фінансовим радником чи депозитарієм.</p>
-                                    <p className="font-bold text-white">2. Ризики та відсутність гарантій</p>
-                                    <p>Усі сигнали, теплові карти та розрахунки надаються за принципом «як є» (AS IS). Користувач несе одноосібну відповідальність за свої торгові та фінансові рішення.</p>
-                                    <p className="font-bold text-white">3. Відповідальність та ліміти</p>
-                                    <p>StorkCrypto не несе відповідальності за збитки внаслідок волатильності ринку, затримок постачальників котирувань або збоїв мереж блокчейну.</p>
-                                </>
+                                <p>{t('profile.legal_terms_body')}</p>
                             ) : (
-                                <>
-                                    <p className="font-bold text-white">1. Збір та обробка даних</p>
-                                    <p>StorkCrypto не зберігає особисті паролі, seed-фрази чи приватні ключі гаманців. Для аналітики використовуються лише публічні адреси та анонімні ідентифікатори сесій Telegram.</p>
-                                    <p className="font-bold text-white">2. Локальне збереження (Storage)</p>
-                                    <p>Налаштування інтерфейсу та мови зберігаються локально на пристрої користувача. Будь-які чутливі кеші автоматично очищуються при виході з облікового запису.</p>
-                                    <p className="font-bold text-white">3. Зв'язок із підтримкою</p>
-                                    <p>Запити щодо видалення або експорту даних приймаються за адресою contact@storkcrypto.io або через офіційного бота підтримки @storkcrypto.</p>
-                                </>
+                                <p>{t('profile.legal_privacy_body')}</p>
                             )}
                         </div>
                         <button
                             onClick={() => setShowLegalModal(null)}
                             className="mt-4 w-full py-3 bg-brand-cyan text-black font-orbitron font-bold text-xs uppercase tracking-wider rounded-xl hover:bg-white transition-colors"
                         >
-                            Зрозуміло
+                            {t('legal.understood')}
                         </button>
                     </div>
                 </div>

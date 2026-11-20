@@ -78,7 +78,7 @@ const ReferralModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
             
@@ -86,7 +86,7 @@ const ReferralModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="referral-modal-title"
-                className="relative z-10 w-full max-w-md bg-brand-bg border border-brand-purple/40 rounded-[2.5rem] overflow-hidden shadow-[0_0_60px_rgba(168,85,247,0.25)] my-auto max-h-[90vh] flex flex-col"
+                className="relative z-elevated w-full max-w-md bg-brand-bg border border-brand-purple/40 rounded-[2.5rem] overflow-hidden shadow-[0_0_60px_rgba(168,85,247,0.25)] my-auto max-h-[90vh] flex flex-col"
             >
                 {/* Header */}
                 <div className="p-6 text-center bg-gradient-to-b from-brand-purple/20 via-brand-card to-brand-bg border-b border-white/10 relative">

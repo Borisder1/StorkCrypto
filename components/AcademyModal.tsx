@@ -8,13 +8,14 @@ import { AcademyTerm, Language } from '../types';
 import { LineChart, Line, ResponsiveContainer, YAxis, Area, AreaChart } from 'recharts';
 import QuizModal from './QuizModal';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface AcademyModalProps {
     onClose: () => void;
 }
 
 // MULTI-LANGUAGE CONTENT DATABASE
-const ACADEMY_CONTENT: Record<Language, AcademyTerm[]> = {
+const ACADEMY_CONTENT: Record<string, AcademyTerm[]> = {
     en: [
         { id: 'rsi', term: 'RSI (Relative Strength Index)', category: 'TECHNICAL', definition: 'Momentum indicator (0-100). >70: Overbought (sell potential). <30: Oversold (buy potential).', example: 'RSI dropped to 25 - strong buy signal.' },
         { id: 'macd', term: 'MACD', category: 'TECHNICAL', definition: 'Trend-following indicator showing relationship between two MAs. Golden Cross suggests entry.', example: 'Blue line crossed Red line upwards.' },
@@ -265,7 +266,7 @@ const ChartPattern: React.FC<{ type: AcademyTerm['visualType'] }> = ({ type }) =
     );
 };
 
-const QUIZZES: Record<Language, Record<string, { question: string; options: string[]; answer: string }>> = {
+const QUIZZES: Record<string, Record<string, { question: string; options: string[]; answer: string }>> = {
     en: {
         rsi: { question: "Is RSI > 70 considered Overbought or Oversold?", options: ["Overbought", "Oversold"], answer: "Overbought" },
         macd: { question: "What does a Golden Cross suggest?", options: ["Bullish Entry", "Bearish Exit"], answer: "Bullish Entry" },
@@ -318,8 +319,9 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
     const [quizCorrect, setQuizCorrect] = useState<boolean | null>(null);
     const [quizCompletedIds, setQuizCompletedIds] = useState<Record<string, boolean>>({});
 
+    useScrollLock(true);
+
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 if (drillTerm) {
@@ -331,13 +333,17 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => { 
-            document.body.style.overflow = 'unset'; 
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [onClose, drillTerm]);
 
     // Load terms based on selected language, fallback to EN if missing
-    const currentTerms = ACADEMY_CONTENT[settings.language] || ACADEMY_CONTENT['en'];
+    const langKey = (settings.language === 'uk' || (settings.language as string) === 'ua' || settings.language === 'ru')
+        ? 'ua'
+        : settings.language === 'pl'
+        ? 'pl'
+        : 'en';
+    const currentTerms = ACADEMY_CONTENT[langKey] || ACADEMY_CONTENT['en'];
 
     const filteredTerms = currentTerms.filter(item => {
         const matchesSearch = item.term.toLowerCase().includes(search.toLowerCase()) || 
@@ -356,7 +362,7 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}></div>
             
@@ -365,11 +371,11 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                className="relative z-10 w-full max-w-lg bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] my-auto"
+                className="relative z-elevated w-full max-w-lg bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] my-auto"
             >
                 
                 {/* Header */}
-                <div className="p-5 border-b border-brand-border bg-brand-card z-10 shrink-0">
+                <div className="p-5 border-b border-brand-border bg-brand-card z-elevated shrink-0">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-brand-purple/10 border border-brand-purple/30 flex items-center justify-center">
@@ -464,7 +470,7 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                                         </div>
                                         {quizCompletedIds[item.id] ? (
                                             <div className="w-full p-3 rounded-lg border border-brand-success/30 bg-brand-success/10 text-brand-success text-center text-xs font-black uppercase flex items-center justify-center gap-2 animate-pulse">
-                                                <span>✓</span> {settings.language === 'ua' ? 'ПРОЙДЕНО (+50 XP ОТРИМАНО)' : settings.language === 'pl' ? 'UKOŃCZONE (+50 XP OTRZYMANE)' : 'COMPLETED (+50 XP COLLECTED)'}
+                                                <span>✓</span> {langKey === 'ua' ? 'ПРОЙДЕНО (+50 XP ОТРИМАНО)' : langKey === 'pl' ? 'UKOŃCZONE (+50 XP OTRZYMANE)' : 'COMPLETED (+50 XP COLLECTED)'}
                                             </div>
                                         ) : quizActiveId === item.id ? (
                                             <div 
@@ -472,20 +478,20 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                                                 onClick={(e) => e.stopPropagation()}
                                             >
                                                 <p className="text-xs font-bold text-slate-300">
-                                                    {QUIZZES[settings.language]?.[item.id]?.question || 
+                                                    {QUIZZES[langKey]?.[item.id]?.question || 
                                                      QUIZZES['en']?.[item.id]?.question || 
-                                                     (settings.language === 'ua' ? "Чи ви зрозуміли визначення цього терміну?" : settings.language === 'pl' ? "Czy rozumiesz to pojęcie?" : "Do you understand the core definition of this term?")}
+                                                     (langKey === 'ua' ? "Чи ви зрозуміли визначення цього терміну?" : langKey === 'pl' ? "Czy rozumiesz to pojęcie?" : "Do you understand the core definition of this term?")}
                                                 </p>
                                                 <div className="grid grid-cols-2 gap-2">
-                                                    {(QUIZZES[settings.language]?.[item.id]?.options || 
+                                                    {(QUIZZES[langKey]?.[item.id]?.options || 
                                                       QUIZZES['en']?.[item.id]?.options || 
-                                                      (settings.language === 'ua' ? ["Так, зрозумів", "Ні, ще читаю"] : settings.language === 'pl' ? ["Tak, rozumiem", "Nie do końca"] : ["Yes, completely", "Not yet"])).map((opt) => (
+                                                      (langKey === 'ua' ? ["Так, зрозумів", "Ні, ще читаю"] : langKey === 'pl' ? ["Tak, rozumiem", "Nie do końca"] : ["Yes, completely", "Not yet"])).map((opt) => (
                                                         <button
                                                             key={opt}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                const correctAns = QUIZZES[settings.language]?.[item.id]?.answer || 
-                                                                                   QUIZZES['en']?.[item.id]?.answer ||
+                                                                const correctAns = QUIZZES[langKey]?.[item.id]?.answer || 
+                                                                                   QUIZZES['en']?.[item.id]?.answer || 
                                                                                    opt; // generic default always passes
                                                                                    
                                                                 if (opt === correctAns || opt.startsWith("Yes") || opt.startsWith("Так") || opt.startsWith("Tak")) {
@@ -494,11 +500,11 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                                                                     updateQuestProgress('ACADEMY', 1);
                                                                     setQuizCompletedIds(prev => ({ ...prev, [item.id]: true }));
                                                                     setQuizActiveId(null);
-                                                                    showToast(settings.language === 'ua' ? 'Вірно! +50 XP додано до місії.' : settings.language === 'pl' ? 'Prawidłowo! +50 XP dodane do misji.' : 'Correct! +50 XP added to quest.');
+                                                                    showToast(langKey === 'ua' ? 'Вірно! +50 XP додано до місії.' : langKey === 'pl' ? 'Prawidłowo! +50 XP dodane do misji.' : 'Correct! +50 XP added to quest.');
                                                                 } else {
                                                                     triggerHaptic('error');
                                                                     setQuizCorrect(false);
-                                                                    showToast(settings.language === 'ua' ? 'Невірно! Спробуйте ще раз.' : settings.language === 'pl' ? 'Niewłaściwa odpowiedź. Spróbuj ponownie.' : 'Incorrect! Try again.');
+                                                                    showToast(langKey === 'ua' ? 'Невірно! Спробуйте ще раз.' : langKey === 'pl' ? 'Niewłaściwa odpowiedź. Spróbuj ponownie.' : 'Incorrect! Try again.');
                                                                     setTimeout(() => setQuizCorrect(null), 1500);
                                                                 }
                                                             }}
@@ -510,7 +516,7 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                                                 </div>
                                                 {quizCorrect === false && (
                                                     <p className="text-[9px] text-brand-danger text-center animate-bounce uppercase font-bold">
-                                                        {settings.language === 'ua' ? 'Спробуйте іншу відповідь!' : settings.language === 'pl' ? 'Spróbuj ponownie!' : 'Try a different option!'}
+                                                        {langKey === 'ua' ? 'Спробуйте іншу відповідь!' : langKey === 'pl' ? 'Spróbuj ponownie!' : 'Try a different option!'}
                                                     </p>
                                                 )}
                                             </div>
@@ -526,7 +532,7 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                                                     }}
                                                     className="flex-1 py-3 bg-brand-purple hover:bg-brand-purple/80 text-white font-black uppercase text-xs rounded-xl shadow-lg transition-all active:scale-98 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple"
                                                 >
-                                                    ⚡ {settings.language === 'ua' ? 'ЕКСПРЕС-КВІЗ (+50 XP)' : settings.language === 'pl' ? 'SZYBKI QUIZ (+50 XP)' : 'EXPRESS QUIZ (+50 XP)'}
+                                                    ⚡ {langKey === 'ua' ? 'ЕКСПРЕС-КВІЗ (+50 XP)' : langKey === 'pl' ? 'SZYBKI QUIZ (+50 XP)' : 'EXPRESS QUIZ (+50 XP)'}
                                                 </button>
                                                 <button 
                                                     onClick={(e) => {
@@ -536,7 +542,7 @@ const AcademyModal: React.FC<AcademyModalProps> = ({ onClose }) => {
                                                     }}
                                                     className="py-3 px-4 bg-brand-cyan/15 hover:bg-brand-cyan/25 border border-brand-cyan/40 text-brand-cyan font-black uppercase text-xs rounded-xl shadow-lg transition-all active:scale-98 flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
                                                 >
-                                                    🎯 {settings.language === 'ua' ? 'ТАКТИЧНИЙ ДРІЛ (15с)' : settings.language === 'pl' ? 'DRILL TAKTYCZNY (15s)' : 'TACTICAL DRILL (15s)'}
+                                                    🎯 {langKey === 'ua' ? 'ТАКТИЧНИЙ ДРІЛ (15с)' : langKey === 'pl' ? 'DRILL TAKTYCZNY (15s)' : 'TACTICAL DRILL (15s)'}
                                                 </button>
                                             </div>
                                         )}

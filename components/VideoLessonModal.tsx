@@ -148,7 +148,7 @@ export const VideoLessonModal: React.FC<VideoLessonModalProps> = ({
 
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain bg-black/85 backdrop-blur-md">
+            <div className="fixed inset-0 z-modal flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain bg-black/85 backdrop-blur-md">
                 <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
                 <motion.div
@@ -159,7 +159,7 @@ export const VideoLessonModal: React.FC<VideoLessonModalProps> = ({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95, y: 15 }}
                     transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                    className="relative z-10 w-full max-w-2xl bg-[#030712] border border-brand-cyan/30 rounded-3xl overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.2)] flex flex-col my-auto max-h-[94vh]"
+                    className="relative z-elevated w-full max-w-2xl bg-[#030712] border border-brand-cyan/30 rounded-3xl overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.2)] flex flex-col my-auto max-h-[94vh]"
                 >
                     {/* Header */}
                     <div className="px-5 py-3.5 bg-gradient-to-r from-[#050b14] via-[#091224] to-[#050b14] border-b border-white/10 flex items-center justify-between shrink-0">
@@ -344,7 +344,7 @@ export const VideoLessonModal: React.FC<VideoLessonModalProps> = ({
                                     <div className="absolute inset-0 bg-gradient-to-t from-[#030712] via-transparent to-black/60 pointer-events-none" />
 
                                     {/* Play Button */}
-                                    <div className="relative z-10 flex flex-col items-center text-center gap-3">
+                                    <div className="relative z-elevated flex flex-col items-center text-center gap-3">
                                         <button
                                             type="button"
                                             onClick={() => { triggerHaptic('medium'); setIsPlayerActive(true); }}

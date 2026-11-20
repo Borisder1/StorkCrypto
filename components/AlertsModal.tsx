@@ -5,6 +5,8 @@ import { useStore } from '../store';
 import { getTranslation } from '../utils/translations';
 import { triggerHaptic } from '../utils/haptics';
 import { PriceAlert } from '../types';
+import { useScrollLock } from '../utils/useScrollLock';
+import { safeOpenTelegramLink } from '../utils/telegram';
 
 interface AlertsModalProps {
     onClose: () => void;
@@ -13,6 +15,7 @@ interface AlertsModalProps {
 const AlertsModal: React.FC<AlertsModalProps> = ({ onClose }) => {
     const { settings, alerts, addAlert, removeAlert, showToast, telegramBotConnected, connectTelegramBot, userStats } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
+    useScrollLock(true);
 
     const [asset, setAsset] = useState('BTC');
     const [price, setPrice] = useState('');
@@ -22,9 +25,12 @@ const AlertsModal: React.FC<AlertsModalProps> = ({ onClose }) => {
     );
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = 'unset'; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const requestWebPush = async () => {
         triggerHaptic('medium');
@@ -90,25 +96,25 @@ const AlertsModal: React.FC<AlertsModalProps> = ({ onClose }) => {
         const deepLink = `https://t.me/StorkCryptoBot?start=${userId}`;
         
         triggerHaptic('selection');
-        window.open(deepLink, '_blank');
+        safeOpenTelegramLink(deepLink);
         connectTelegramBot(); // Optimistic update
         showToast('Bot Connected Successfully');
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
+        <div role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title" className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}></div>
             
-            <div className="relative z-10 w-full max-w-sm bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] animate-zoom-in my-auto">
-                <div className="p-5 border-b border-brand-border bg-brand-card flex justify-between items-center z-10 shrink-0">
+            <div className="relative z-elevated w-full max-w-sm bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] animate-zoom-in my-auto">
+                <div className="p-5 border-b border-brand-border bg-brand-card flex justify-between items-center z-elevated shrink-0">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center"><BellIcon className="w-5 h-5 text-brand-cyan" /></div>
                         <div>
-                            <h2 className="font-orbitron font-bold text-lg text-white">{t('alerts.title')}</h2>
+                            <h2 id="alerts-modal-title" className="font-orbitron font-bold text-lg text-white">{t('alerts.title')}</h2>
                             <p className="text-[9px] text-slate-400 font-mono uppercase">Push & Telegram Signal Hub</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
+                    <button onClick={onClose} aria-label="Закрити сповіщення" className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
                 </div>
                 
                 <div className="p-5 flex-1 overflow-y-auto custom-scrollbar overscroll-contain space-y-4">
@@ -146,7 +152,7 @@ const AlertsModal: React.FC<AlertsModalProps> = ({ onClose }) => {
 
                     {/* TELEGRAM BOT SMART ALERTS INTEGRATION */}
                     <div className="p-4 rounded-2xl bg-gradient-to-r from-[#0088cc]/20 to-transparent border border-[#0088cc]/30 relative overflow-hidden">
-                        <div className="flex justify-between items-start mb-2 relative z-10">
+                        <div className="flex justify-between items-start mb-2 relative z-elevated">
                             <div className="flex items-center gap-2">
                                 <TelegramIcon className="w-5 h-5 text-[#0088cc]" />
                                 <h3 className="font-bold text-white text-xs font-orbitron uppercase">Telegram Smart Bot</h3>
@@ -157,13 +163,13 @@ const AlertsModal: React.FC<AlertsModalProps> = ({ onClose }) => {
                                 <span className="bg-red-500/20 text-red-400 text-[9px] font-bold px-2 py-0.5 rounded border border-red-500/30 animate-pulse">OFFLINE</span>
                             )}
                         </div>
-                        <p className="text-[10px] text-slate-300 mb-3 relative z-10 leading-relaxed">
+                        <p className="text-[10px] text-slate-300 mb-3 relative z-elevated leading-relaxed">
                             Синхронізація зі StorkCrypto Bot у Telegram для передачі сигналів 24/7.
                         </p>
                         {!telegramBotConnected ? (
                             <button 
                                 onClick={handleConnectBot}
-                                className="w-full py-2 bg-[#0088cc] hover:bg-[#0088cc]/80 text-white font-bold text-xs rounded-xl shadow-lg relative z-10 transition-colors uppercase font-orbitron"
+                                className="w-full py-2 bg-[#0088cc] hover:bg-[#0088cc]/80 text-white font-bold text-xs rounded-xl shadow-lg relative z-elevated transition-colors uppercase font-orbitron"
                             >
                                 ПІДКЛЮЧИТИ ТЕЛЕГРАМ БОТА
                             </button>

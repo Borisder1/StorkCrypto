@@ -55,9 +55,15 @@ export const useStore = create<StoreState>()(
                         state.userStats.role = 'USER';
                     }
                 }
+                if (state && state.settings && (state.settings.language as string) === 'ua') {
+                    state.settings.language = 'uk';
+                }
                 // Purge legacy storage versions and sensitive data on client load
                 if (typeof window !== 'undefined' && window.localStorage) {
                     try {
+                        if (window.localStorage.getItem('stork_onboarding_completed_v1') === 'true' && state?.settings) {
+                            state.settings.onboardingComplete = true;
+                        }
                         window.localStorage.removeItem('stork-storage-v9');
                         window.localStorage.removeItem('stork-storage-v8');
                     } catch {}

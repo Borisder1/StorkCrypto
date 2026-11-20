@@ -1,70 +1,54 @@
 import { OrdersStore } from '../payments/stars/ordersStore';
+import { getCorsHeaders, isLocalDevHost, verifyTelegramInitData } from '../payments/stars/auth';
 
 interface Context {
   request: Request;
   env: Record<string, string>;
 }
 
-function getCorsHeaders(request: Request): Record<string, string> {
-  const origin = request.headers.get('Origin') || '';
-  const isAllowed = 
-    origin === 'https://storkcrypto.pages.dev' ||
-    origin.endsWith('.pages.dev') ||
-    origin.endsWith('.run.app') ||
-    origin.endsWith('telegram.org') ||
-    origin.endsWith('web.telegram.org') ||
-    origin.includes('localhost') ||
-    origin.includes('127.0.0.1');
-
-  return {
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': isAllowed ? origin : 'https://storkcrypto.pages.dev',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Vary': 'Origin'
-  };
-}
-
 export async function onRequestOptions(context: Context): Promise<Response> {
   return new Response(null, {
     status: 204,
-    headers: getCorsHeaders(context.request),
+    headers: getCorsHeaders(context.request, 'GET, OPTIONS', 'Content-Type, Authorization', context.env),
   });
 }
 
 export async function onRequestGet(context: Context): Promise<Response> {
-  const headers = getCorsHeaders(context.request);
+  const headers = getCorsHeaders(context.request, 'GET, OPTIONS', 'Content-Type, Authorization', context.env);
   const authHeader = context.request.headers.get('Authorization') || '';
+  const isDevHost = isLocalDevHost(context.request, context.env);
+  const botToken = context.env?.TELEGRAM_BOT_TOKEN || context.env?.BOT_TOKEN || '';
+
   let userId = 'tg_guest_user';
+  let authenticated = false;
 
   if (authHeader.startsWith('tma ')) {
-    try {
-      const rawInitData = authHeader.slice(4);
-      const params = new URLSearchParams(rawInitData);
-      const userStr = params.get('user');
-      if (userStr) {
-        const u = JSON.parse(userStr);
-        if (u?.id) userId = String(u.id);
-      }
-    } catch {}
+    const rawInitData = authHeader.slice(4).trim();
+    const authRes = await verifyTelegramInitData(rawInitData, botToken, isDevHost);
+    if (authRes.valid && authRes.userId) {
+      userId = authRes.userId;
+      authenticated = true;
+    }
   }
 
-  const sub = OrdersStore.getUserSubscription(userId);
+  const sub = authenticated
+    ? await OrdersStore.getUserSubscriptionAsync(userId, context.env)
+    : OrdersStore.getUserSubscription(userId);
 
-  return new Response(JSON.stringify({
-    authenticated: !!authHeader,
-    userId: sub.userId,
-    plan: sub.tier.toLowerCase(),
-    status: sub.isPro ? 'active' : 'inactive',
-    source: 'TELEGRAM_STARS',
-    expiresAt: sub.activeUntil,
-    tier: sub.tier,
-    isPro: sub.isPro,
-    activeUntil: sub.activeUntil,
-    trialActive: false,
-    verifiedAt: new Date().toISOString()
-  }), {
-    status: 200,
-    headers
-  });
+  return new Response(
+    JSON.stringify({
+      authenticated,
+      userId: sub.userId,
+      plan: sub.tier.toLowerCase(),
+      status: sub.isPro ? 'active' : 'inactive',
+      source: 'TELEGRAM_STARS',
+      expiresAt: sub.activeUntil,
+      tier: sub.tier,
+      isPro: sub.isPro,
+      activeUntil: sub.activeUntil,
+      trialActive: false,
+      verifiedAt: new Date().toISOString(),
+    }),
+    { status: 200, headers }
+  );
 }

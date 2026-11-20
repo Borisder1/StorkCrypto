@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { StorkIcon } from './icons';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface RoadmapItem {
     id: string;
@@ -30,34 +31,38 @@ const ROADMAP_DATA: RoadmapItem[] = [
 ];
 
 const RoadmapModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-    
+    useScrollLock(true);
+
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = 'unset'; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const completedCount = ROADMAP_DATA.filter(i => i.status === 'DONE').length;
     const progress = (completedCount / ROADMAP_DATA.length) * 100;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
+        <div role="dialog" aria-modal="true" aria-labelledby="roadmap-modal-title" className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
             <div className="fixed inset-0 bg-black/90 backdrop-blur-lg animate-fade-in" onClick={onClose}></div>
             
-            <div className="relative z-10 w-full max-w-lg bg-brand-bg border border-brand-border rounded-3xl shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden animate-zoom-in my-auto">
+            <div className="relative z-elevated w-full max-w-lg bg-brand-bg border border-brand-border rounded-3xl shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden animate-zoom-in my-auto">
                 
                 {/* Header */}
-                <div className="p-5 border-b border-brand-border bg-brand-card relative z-10 shrink-0">
+                <div className="p-5 border-b border-brand-border bg-brand-card relative z-elevated shrink-0">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-3">
                             <div className="w-8 h-8 bg-brand-cyan/10 rounded-lg flex items-center justify-center border border-brand-cyan/30">
                                 <StorkIcon className="w-5 h-5 text-brand-cyan" />
                             </div>
                             <div>
-                                <h2 className="font-orbitron font-bold text-lg text-white">System Roadmap</h2>
+                                <h2 id="roadmap-modal-title" className="font-orbitron font-bold text-lg text-white">System Roadmap</h2>
                                 <p className="text-[10px] text-slate-400 font-space-mono">Global Plan v7.3</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
+                        <button onClick={onClose} aria-label="Закрити дорожню карту" className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
                     </div>
 
                     {/* Progress Bar */}
@@ -93,7 +98,7 @@ const RoadmapModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                 <div className="absolute -right-4 -top-4 w-16 h-16 bg-brand-cyan/10 blur-xl rounded-full animate-pulse"></div>
                             )}
 
-                            <div className="flex items-start gap-3 relative z-10">
+                            <div className="flex items-start gap-3 relative z-elevated">
                                 {/* Status Icon */}
                                 <div className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center border ${
                                     item.status === 'DONE' 

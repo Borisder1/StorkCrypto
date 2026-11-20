@@ -22,13 +22,20 @@ import { triggerHaptic } from '../utils/haptics';
 
 // Preset queries builder based on chosen language
 const getPresetQuestions = (lang: string) => {
-    if (lang === 'ua') {
+    const normalized = lang === 'ua' ? 'uk' : lang;
+    if (normalized === 'uk') {
         return [
             { key: 'portfolio', query: '📊 Як ця новина впливає на мій інвестиційний портфель?', label: 'Аналіз портфеля' },
             { key: 'swans', query: '⚠️ Оцінити приховані ризики та ймовірність події "Чорний Лебідь"?', label: 'Аудит чорного лебедя' },
             { key: 'tactic', query: '⚡ Сформувати тактичний 7-денний план торгівлі за цим сигналом?', label: '7-денний сценарій' },
         ];
-    } else if (lang === 'pl') {
+    } else if (normalized === 'ru') {
+        return [
+            { key: 'portfolio', query: '📊 Как эта новость влияет на мой инвестиционный портфель?', label: 'Анализ портфеля' },
+            { key: 'swans', query: '⚠️ Оценить скрытые риски и вероятность события "Чёрный лебедь"?', label: 'Аудит рисков' },
+            { key: 'tactic', query: '⚡ Сформировать тактический 7-дневный план торговли по сигналу?', label: '7-дневный план' },
+        ];
+    } else if (normalized === 'pl') {
         return [
             { key: 'portfolio', query: 'Jak ta wiadomość wpływa na mój portfel inwestycyjny?', label: 'Analiza portfela' },
             { key: 'swans', query: 'Oceń ukryte ryzyko i prawdopodobieństwo zdarzenia "Czarny Łabędź"?', label: 'Audyt ryzyka' },
@@ -104,7 +111,11 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const [aiAnswers, setAiAnswers] = useState<Record<string, string>>({});
 
     const { settings, navigateTo } = useStore();
-    const t = (key: string) => getTranslation(settings.language, key);
+    const langCode = (settings.language as string) === 'ua' ? 'uk' : settings.language;
+    const isUk = langCode === 'uk';
+    const isRu = langCode === 'ru';
+    const isPl = langCode === 'pl';
+    const t = (key: string) => getTranslation(langCode, key);
 
     const [selectedCategory, setSelectedCategory] = useState<'ALL' | 'MACRO' | 'CRYPTO' | 'STOCKS'>('ALL');
     const [playingAudioIndex, setPlayingAudioIndex] = useState<number | null>(null);
@@ -120,16 +131,21 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 textToSpeak,
                 () => setPlayingAudioIndex(null),
                 () => setPlayingAudioIndex(null),
-                settings.language
+                langCode
             );
         }
     };
 
     useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
         return () => {
             stopAudio();
+            window.removeEventListener('keydown', handleKeyDown);
         };
-    }, []);
+    }, [onClose]);
 
     const loadFeed = async (force: boolean = false) => {
         if (force) setIsRefreshing(true);
@@ -229,19 +245,23 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
     return (
         <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('news.title')}
             initial={{ opacity: 0, x: '100%' }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[120] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
             {/* Standardized Header */}
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
+                        aria-label="Close News"
                         className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 active:scale-90 transition-all shadow-lg"
                         id="news-close-button"
                     >
@@ -260,18 +280,18 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 pb-32 relative z-10">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 pb-32 relative z-elevated">
                 {/* Macro Market Pulse Barometer */}
                 <div className="bg-gradient-to-r from-brand-card/90 via-[#0a1122]/90 to-brand-card/90 border border-brand-purple/30 rounded-3xl p-4 shadow-xl backdrop-blur-xl">
                     <div className="flex items-center justify-between mb-3 border-b border-white/5 pb-2">
                         <div className="flex items-center gap-2">
                             <GlobeIcon className="w-4 h-4 text-brand-cyan animate-pulse" />
                             <span className="font-orbitron text-xs font-black text-white uppercase tracking-wider">
-                                {settings.language === 'ua' ? 'МАКРОЕКОНОМІЧНИЙ БАРОМЕТР' : 'MACRO MARKET PULSE'}
+                                {isUk ? 'МАКРОЕКОНОМІЧНИЙ БАРОМЕТР' : isRu ? 'МАКРОЭКОНОМИЧЕСКИЙ БАРОМЕТР' : 'MACRO MARKET PULSE'}
                             </span>
                         </div>
                         <span className="text-[8px] font-mono font-bold px-2 py-0.5 rounded bg-brand-cyan/10 text-brand-cyan border border-brand-cyan/30">
-                            {settings.language === 'ua' ? 'ВЕРДИКТ ШІ: ПОМІРНИЙ РІСТ' : 'AI VERDICT: ACCUMULATION'}
+                            {isUk ? 'ВЕРДИКТ ШІ: ПОМІРНИЙ РІСТ' : isRu ? 'ВЕРДИКТ ИИ: НАКОПЛЕНИЕ' : 'AI VERDICT: ACCUMULATION'}
                         </span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -297,10 +317,10 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 {/* Quick Category Filters */}
                 <div className="flex gap-2 overflow-x-auto no-scrollbar py-1" role="tablist" aria-label="Фільтри категорій новин">
                     {[
-                        { id: 'ALL', label: settings.language === 'ua' ? 'Всі новини' : 'All News', icon: '🌐' },
-                        { id: 'MACRO', label: settings.language === 'ua' ? 'Макро & Війна' : 'Macro & Geopolitics', icon: '🏛️' },
-                        { id: 'CRYPTO', label: settings.language === 'ua' ? 'Crypto / BTC' : 'Crypto / BTC', icon: '🪙' },
-                        { id: 'STOCKS', label: settings.language === 'ua' ? 'Фондовий ринок' : 'Stocks & TradFi', icon: '📈' },
+                        { id: 'ALL', label: isUk ? 'Всі новини' : isRu ? 'Все новости' : isPl ? 'Wszystkie' : 'All News', icon: '🌐' },
+                        { id: 'MACRO', label: isUk ? 'Макро & Війна' : isRu ? 'Макро & Рынок' : isPl ? 'Makro' : 'Macro & Geopolitics', icon: '🏛️' },
+                        { id: 'CRYPTO', label: 'Crypto / BTC', icon: '🪙' },
+                        { id: 'STOCKS', label: isUk ? 'Фондовий ринок' : isRu ? 'Фондовый рынок' : isPl ? 'Giełda' : 'Stocks & TradFi', icon: '📈' },
                     ].map(cat => (
                         <button
                             key={cat.id}
@@ -354,7 +374,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                 <div className="flex-1">
                                     <div className="flex flex-wrap items-center gap-2 mb-2">
                                         <span className="text-[8px] font-black text-brand-cyan uppercase tracking-widest">
-                                            {article.sourceName || (settings.language === 'ua' ? 'ДЖЕРЕЛО' : settings.language === 'pl' ? 'ŹRÓDŁO' : 'SOURCE')}
+                                            {article.sourceName || (isUk ? 'ДЖЕРЕЛО' : isRu ? 'ИСТОЧНИК' : isPl ? 'ŹRÓDŁO' : 'SOURCE')}
                                         </span>
                                         {article.publishedAt && <span className="text-[8px] font-mono text-slate-500">{formatRelativeTime(article.publishedAt)}</span>}
                                         <span className={`text-[7px] font-black px-1.5 py-0.5 rounded border uppercase ${metrics.direction === 'UP' ? 'bg-green-500/10 border-green-500/30 text-green-400' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
@@ -367,7 +387,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                         )}
                                         {isExpanded && (
                                             <span className="text-[7px] font-black px-1.5 py-0.5 rounded border border-brand-cyan bg-brand-cyan/20 text-brand-cyan animate-pulse">
-                                                {settings.language === 'ua' ? 'ШТУЧНИЙ АНАЛІЗ' : settings.language === 'pl' ? 'NEURO ANALIZA' : 'AI POWERED'}
+                                                {isUk ? 'ШІ-АНАЛІЗ' : isRu ? 'ИИ-АНАЛИЗ' : isPl ? 'NEURO ANALIZA' : 'AI POWERED'}
                                             </span>
                                         )}
                                     </div>
@@ -382,8 +402,8 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
                                         <button
                                             type="button"
-                                            aria-label={playingAudioIndex === index ? (settings.language === 'ua' ? 'Зупинити аудіо огляд' : 'Stop audio briefing') : (settings.language === 'ua' ? 'Слухати аудіо зведення 30с' : 'Listen 30s briefing')}
-                                            title={playingAudioIndex === index ? (settings.language === 'ua' ? 'Зупинити аудіо' : 'Stop audio') : (settings.language === 'ua' ? 'Слухати аудіо зведення (30с)' : 'Listen 30s audio briefing')}
+                                            aria-label={playingAudioIndex === index ? (isUk ? 'Зупинити аудіо огляд' : isRu ? 'Остановить аудио' : 'Stop audio briefing') : (isUk ? 'Слухати аудіо зведення 30с' : isRu ? 'Слушать аудио 30с' : 'Listen 30s briefing')}
+                                            title={playingAudioIndex === index ? (isUk ? 'Зупинити аудіо' : 'Stop audio') : (isUk ? 'Слухати аудіо зведення (30с)' : 'Listen 30s audio briefing')}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleToggleAudio(index, `${article.title}. ${article.summary}`);
@@ -395,7 +415,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                             }`}
                                         >
                                             <span>{playingAudioIndex === index ? '⏹' : '🎧'}</span>
-                                            <span>{playingAudioIndex === index ? (settings.language === 'ua' ? 'Зупинити' : 'Stop') : (settings.language === 'ua' ? 'Аудіо 30с' : 'Listen 30s')}</span>
+                                            <span>{playingAudioIndex === index ? (isUk ? 'Зупинити' : isRu ? 'Стоп' : 'Stop') : (isUk ? 'Аудіо 30с' : isRu ? 'Аудио 30с' : 'Listen 30s')}</span>
                                         </button>
 
                                         <span className="text-[8px] font-mono text-slate-500 hidden sm:inline">
@@ -404,8 +424,8 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
                                         <button
                                             type="button"
-                                            aria-label={settings.language === 'ua' ? 'Перейти до розділу торгових сигналів' : 'Navigate to trading signals'}
-                                            title={settings.language === 'ua' ? 'Перейти до сигналів' : 'Open trading signals'}
+                                            aria-label={isUk ? 'Перейти до розділу торгових сигналів' : 'Navigate to trading signals'}
+                                            title={isUk ? 'Перейти до сигналів' : 'Open trading signals'}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 triggerHaptic('medium');
@@ -415,7 +435,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                             className="px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-bold flex items-center gap-1 hover:bg-emerald-500/20 transition-all ml-auto min-h-[36px]"
                                         >
                                             <span>⚡</span>
-                                            <span>{settings.language === 'ua' ? 'До сигналів' : 'Signals'}</span>
+                                            <span>{isUk ? 'До сигналів' : isRu ? 'К сигналам' : isPl ? 'Do sygnałów' : 'Signals'}</span>
                                         </button>
                                     </div>
                                 </div>
@@ -450,12 +470,12 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                             <div className="flex items-center gap-2">
                                                 <BotIcon className="w-4 h-4 text-brand-cyan" />
                                                 <span className="text-[9px] font-black tracking-widest font-orbitron uppercase text-white">
-                                                    {settings.language === 'ua' ? 'МАТРИЦЯ ВПЛИВУ AI' : settings.language === 'pl' ? 'MACIERZ WPŁYWU AI' : 'GLOBAL IMPACT MATRIX'}
+                                                    {isUk ? 'МАТРИЦЯ ВПЛИВУ AI' : isRu ? 'МАТРИЦА ВЛИЯНИЯ AI' : isPl ? 'MACIERZ WPŁYWU AI' : 'GLOBAL IMPACT MATRIX'}
                                                 </span>
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 <span className="text-[8px] font-mono text-slate-400 uppercase">
-                                                    {settings.language === 'ua' ? 'Вектор:' : settings.language === 'pl' ? 'Wektor:' : 'BIAS:'}
+                                                    {isUk ? 'Вектор:' : isRu ? 'Вектор:' : isPl ? 'Wektor:' : 'BIAS:'}
                                                 </span>
                                                 <span className={`text-[9px] font-black px-2 py-0.5 rounded font-mono ${metrics.direction === 'UP' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
                                                     {metrics.direction === 'UP' ? '▲ BULLISH' : '▼ BEARISH'}
@@ -479,10 +499,10 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                                     }`}
                                                 >
                                                     {tab === 'CRYPTO' 
-                                                        ? (settings.language === 'ua' ? 'КРИПТО' : settings.language === 'pl' ? 'KRYPTO' : 'CRYPTO')
+                                                        ? (isUk ? 'КРИПТО' : isRu ? 'КРИПТО' : isPl ? 'KRYPTO' : 'CRYPTO')
                                                         : tab === 'STOCKS' 
-                                                        ? (settings.language === 'ua' ? 'АКЦІЇ' : settings.language === 'pl' ? 'GIEŁDA' : 'STOCKS')
-                                                        : (settings.language === 'ua' ? 'МАКРО' : settings.language === 'pl' ? 'MAKRO' : 'MACRO')
+                                                        ? (isUk ? 'АКЦІЇ' : isRu ? 'АКЦИИ' : isPl ? 'GIEŁDA' : 'STOCKS')
+                                                        : (isUk ? 'МАКРО' : isRu ? 'МАКРО' : isPl ? 'MAKRO' : 'MACRO')
                                                     }
                                                 </button>
                                             ))}
@@ -491,7 +511,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                         {/* State Timeframe Selector */}
                                         <div className="flex items-center justify-between mb-3 bg-white/5 rounded-xl p-2.5 border border-white/5">
                                             <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider font-orbitron pl-1.5">
-                                                {settings.language === 'ua' ? 'ГОРИЗОНТ ІМПУЛЬСУ:' : settings.language === 'pl' ? 'HORYZONT IMPULSU:' : 'IMPULSE HORIZON:'}
+                                                {isUk ? 'ГОРИЗОНТ ІМПУЛЬСУ:' : isRu ? 'ГОРИЗОНТ ИМПУЛЬСА:' : isPl ? 'HORYZONT IMPULSU:' : 'IMPULSE HORIZON:'}
                                             </span>
                                             <div className="flex bg-black/40 rounded-lg p-0.5 border border-white/5">
                                                 {(['1H', '24H', '7D'] as const).map(tf => {
@@ -521,11 +541,11 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                             {currentTab === 'CRYPTO' && (
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between text-slate-400 border-b border-white/5 pb-1.5 uppercase font-bold text-[8px]">
-                                                        <span>{settings.language === 'ua' ? 'Актив' : settings.language === 'pl' ? 'Aktyw' : 'Asset'}</span>
+                                                        <span>{isUk ? 'Актив' : isRu ? 'Актив' : isPl ? 'Aktyw' : 'Asset'}</span>
                                                         <div className="flex items-center gap-1">
-                                                            <span>{settings.language === 'ua' ? 'До' : settings.language === 'pl' ? 'Przed' : 'Before'}</span>
+                                                            <span>{isUk ? 'До' : isRu ? 'До' : isPl ? 'Przed' : 'Before'}</span>
                                                             <span>➔</span>
-                                                            <span className="text-brand-cyan">{settings.language === 'ua' ? 'Після (Прогноз)' : settings.language === 'pl' ? 'Po (Prognoza)' : 'After (Projected)'}</span>
+                                                            <span className="text-brand-cyan">{isUk ? 'Після (Прогноз)' : isRu ? 'После (Прогноз)' : isPl ? 'Po (Prognoza)' : 'After (Projected)'}</span>
                                                         </div>
                                                     </div>
                                                     <div className="flex justify-between items-center">
@@ -541,7 +561,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                                         <span className={`font-black font-orbitron ${metrics.crypto.alt.startsWith('+') ? 'text-green-400' : 'text-red-400'}`}>{metrics.crypto.alt}</span>
                                                     </div>
                                                     <div className="flex items-center justify-between pt-1 border-t border-white/5 text-[8px] text-slate-500 uppercase">
-                                                        <span>{settings.language === 'ua' ? 'Точність аналізу:' : settings.language === 'pl' ? 'Pewność:' : 'Confidence score:'}</span>
+                                                        <span>{isUk ? 'Точність аналізу:' : isRu ? 'Точность:' : isPl ? 'Pewność:' : 'Confidence score:'}</span>
                                                         <span className="text-brand-cyan font-bold">{metrics.confidence}</span>
                                                     </div>
                                                 </div>
@@ -550,11 +570,11 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                             {currentTab === 'STOCKS' && (
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between text-slate-400 border-b border-white/5 pb-1.5 uppercase font-bold text-[8px]">
-                                                        <span>{settings.language === 'ua' ? 'Бренд / Індекс' : settings.language === 'pl' ? 'Spółka / Indeks' : 'Ticker / Index'}</span>
+                                                        <span>{isUk ? 'Бренд / Індекс' : isRu ? 'Тикер / Индекс' : isPl ? 'Spółka / Indeks' : 'Ticker / Index'}</span>
                                                         <div className="flex items-center gap-1">
-                                                            <span>{settings.language === 'ua' ? 'До' : settings.language === 'pl' ? 'Przed' : 'Before'}</span>
+                                                            <span>{isUk ? 'До' : isRu ? 'До' : isPl ? 'Przed' : 'Before'}</span>
                                                             <span>➔</span>
-                                                            <span className="text-brand-cyan">{settings.language === 'ua' ? 'Зміна (Прогноз)' : settings.language === 'pl' ? 'Wymiar (Prognoza)' : 'Forecast Delta'}</span>
+                                                            <span className="text-brand-cyan">{isUk ? 'Зміна (Прогноз)' : isRu ? 'Изменение (Прогноз)' : isPl ? 'Wymiar (Prognoza)' : 'Forecast Delta'}</span>
                                                         </div>
                                                     </div>
 
@@ -647,8 +667,8 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                             {currentTab === 'MACRO' && (
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between text-slate-400 border-b border-white/5 pb-1.5 uppercase font-bold text-[8px]">
-                                                         <span>{settings.language === 'ua' ? 'Економічний Тригер' : settings.language === 'pl' ? 'Wskaźnik Makro' : 'Macro Parameter'}</span>
-                                                         <span>{settings.language === 'ua' ? 'Статус Оцінки' : settings.language === 'pl' ? 'Prognoza' : 'Forecast Status'}</span>
+                                                        <span>{isUk ? 'Економічний Тригер' : isRu ? 'Макроиндикатор' : isPl ? 'Wskaźnik Makro' : 'Macro Parameter'}</span>
+                                                        <span>{isUk ? 'Статус Оцінки' : isRu ? 'Статус оценки' : isPl ? 'Prognoza' : 'Forecast Status'}</span>
                                                     </div>
 
                                                     {/* DXY */}
@@ -661,7 +681,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                                                      <span className={`font-black font-orbitron ${calc.numDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>{calc.before} ➔ {calc.after} ({calc.delta})</span>
                                                                  </div>
                                                                  <div className="h-2 bg-black/60 rounded-full relative overflow-hidden flex items-center px-1 border border-white/5">
-                                                                     <div className="absolute left-[50%] h-full w-[1.5px] bg-white/20 z-10" />
+                                                                     <div className="absolute left-[50%] h-full w-[1.5px] bg-white/20 z-elevated" />
                                                                      {calc.numDelta >= 0 ? (
                                                                          <div className="absolute left-[50%] h-1 bg-gradient-to-r from-green-500 to-emerald-400 rounded-full" style={{ width: `${Math.min(48, calc.numDelta * 18)}%` }} />
                                                                      ) : (
@@ -701,7 +721,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                         <div className="space-y-2 mt-4">
                                             <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest font-orbitron mb-1 flex items-center gap-1.5">
                                                 <ActivityIcon className="w-3 h-3 text-brand-cyan" /> 
-                                                {settings.language === 'ua' ? 'СИМУЛЯТОР СЦЕНАРІЮ AI' : settings.language === 'pl' ? 'SYMULATOR SCENARIUSZA AI' : 'AI SCENARIO PLAYGROUND'}
+                                                {isUk ? 'СИМУЛЯТОР СЦЕНАРІЮ AI' : isRu ? 'СИМУЛЯТОР СЦЕНАРИЯ AI' : isPl ? 'SYMULATOR SCENARIUSZA AI' : 'AI SCENARIO PLAYGROUND'}
                                             </p>
                                             
                                             <div className="grid grid-cols-3 gap-2">
@@ -715,7 +735,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                                             key={pIdx}
                                                             disabled={isLoadingAnswer}
                                                             onClick={() => executeAIQuery(index, article.title, preset.key, preset.query)}
-                                                            className={`py-2 px-2.5 rounded-xl border font-mono text-[8px] font-black uppercase text-center transition-all flex flex-col items-center justify-center gap-1 min-h-[46px] ${
+                                                            className={`py-2 px-2.5 rounded-xl border font-mono text-[8px] font-black uppercase text-center flex flex-col items-center justify-center gap-1 min-h-[46px] transition-all ${
                                                                 hasAnswer 
                                                                     ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan shadow-[0_0_10px_rgba(0,229,255,0.2)]'
                                                                     : 'bg-black/30 border-white/5 text-slate-400 hover:border-white/15 hover:text-white'
@@ -744,7 +764,7 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                                             <div className="flex items-center gap-2">
                                                                 <BotIcon className="w-3.5 h-3.5 text-brand-cyan animate-spin" />
                                                                 <span className="text-[8px] font-mono text-brand-cyan uppercase tracking-widest">
-                                                                    {settings.language === 'ua' ? 'Нейро-мережа перераховує взаємозв\'язки...' : settings.language === 'pl' ? 'Dekodowanie korelacji makro...' : 'Computing macro correlations...'}
+                                                                    {isUk ? 'Нейро-мережа перераховує взаємозв\'язки...' : isRu ? 'Нейросеть пересчитывает корреляции...' : isPl ? 'Dekodowanie korelacji makro...' : 'Computing macro correlations...'}
                                                                 </span>
                                                             </div>
                                                             <div className="h-2 bg-white/10 rounded w-3/4"></div>

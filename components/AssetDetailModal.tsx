@@ -13,6 +13,7 @@ import { calculateZScore, calculateVolumeProfile, generateOrderHeatmap, calculat
 import { generateSpecificAssetAnalysis } from '../services/geminiService';
 import { HelpIndicator } from './HelpIndicator';
 import { useScrollLock } from '../utils/useScrollLock';
+import { safeOpenTelegramLink } from '../utils/telegram';
 
 const TIMEFRAMES = [
     { label: '1H', days: '0.04' },
@@ -55,12 +56,13 @@ const MonteCarloChart: React.FC<{ startPrice: number, volatility: number, paths:
 
 const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, onClose: () => void }> = ({ asset, signal, onClose }) => {
     useScrollLock(true);
-    const { settings, addAlert, alerts, removeAlert, showToast } = useStore();
+    const { settings, addAlert, alerts, removeAlert, showToast, openPosition } = useStore();
     const t = (key: string) => getTranslation(settings?.language || 'en', key);
     const [activeTab, setActiveTab] = useState<'CHART' | 'ORDERBOOK' | 'WATCHDOG' | 'AI_SETUP' | 'BACKTEST'>('CHART');
     const [timeframe, setTimeframe] = useState('7'); 
     const [chartType, setChartType] = useState<'CANDLE' | 'LINE'>('CANDLE');
     const [candleData, setCandleData] = useState<OHLCData[]>([]);
+    const [volumeBins, setVolumeBins] = useState<VolumeBin[]>([]);
     const [quant, setQuant] = useState({ fdi: 1.5, entropy: 0.5, exhaustion: null as any, conviction: null as any });
     const [aiReport, setAiReport] = useState<any>(null);
     const [aiLoading, setAiLoading] = useState(false);
@@ -84,17 +86,19 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
 
                 // Stage 5 Quant Metrics
                 const prices = data.map(d => d.close);
-                const [fdi, entropy, exh, delta] = await Promise.all([
+                const [fdi, entropy, exh, delta, vpBins] = await Promise.all([
                     calculateFractalDimension(prices),
                     calculateMarketEntropy(prices),
                     calculateExhaustionIndex(data, calculateZScore(asset.value, prices)),
-                    calculateCumulativeDelta(data)
+                    calculateCumulativeDelta(data),
+                    calculateVolumeProfile(data, 20)
                 ]);
 
                 const conv = await calculateInstitutionalConviction(data, delta.currentDelta);
 
                 if (mounted) {
                     setQuant({ fdi, entropy, exhaustion: exh, conviction: conv });
+                    if (Array.isArray(vpBins)) setVolumeBins(vpBins);
                 }
             } catch (e) {}
         };
@@ -172,20 +176,11 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
             chartInstance.current = null; 
         }
 
-        // Generate synthetic fallback if candleData is empty
-        const candles = candleData.length > 0 ? candleData : Array.from({ length: 24 }).map((_, i) => {
-            const base = asset.value || 100;
-            const variance = (Math.sin(i * 0.5) + (i * 0.05)) * (base * 0.02);
-            return {
-                time: (Date.now() - (24 - i) * 3600000),
-                open: base + variance,
-                high: base + variance * 1.015,
-                low: base - Math.abs(variance) * 0.985,
-                close: base + variance * 1.008,
-                volume: 500 + i * 20
-            };
-        });
+        if (candleData.length === 0) {
+            return;
+        }
 
+        const candles = candleData;
         const initialWidth = chartContainerRef.current.clientWidth || 320;
         const chart = createChart(chartContainerRef.current, {
             layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#94a3b8' },
@@ -322,16 +317,29 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                     {activeTab === 'CHART' && (
                         <div className="space-y-6 animate-fade-in w-full">
                             <div className="bg-black/30 rounded-[2.5rem] border border-white/5 p-2 min-h-[350px] relative w-full overflow-hidden">
-                                <div className="flex justify-between p-4 absolute top-0 left-0 w-full z-20">
+                                <div className="flex justify-between p-4 absolute top-0 left-0 w-full z-dropdown">
                                     <div className="flex gap-2">
-                                        <button onClick={() => setChartType('CANDLE')} className={`p-2 rounded-lg border ${chartType === 'CANDLE' ? 'border-brand-cyan text-brand-cyan' : 'border-white/5 text-slate-500'}`}><BarChartIcon className="w-4 h-4"/></button>
-                                        <button onClick={() => setChartType('LINE')} className={`p-2 rounded-lg border ${chartType === 'LINE' ? 'border-brand-cyan text-brand-cyan' : 'border-white/5 text-slate-500'}`}><ActivityIcon className="w-4 h-4"/></button>
+                                        <button onClick={() => setChartType('CANDLE')} aria-label="Candle chart" className={`p-2 rounded-lg border ${chartType === 'CANDLE' ? 'border-brand-cyan text-brand-cyan' : 'border-white/5 text-slate-500'}`}><BarChartIcon className="w-4 h-4"/></button>
+                                        <button onClick={() => setChartType('LINE')} aria-label="Line chart" className={`p-2 rounded-lg border ${chartType === 'LINE' ? 'border-brand-cyan text-brand-cyan' : 'border-white/5 text-slate-500'}`}><ActivityIcon className="w-4 h-4"/></button>
                                     </div>
                                     <div className="flex bg-black/60 rounded-xl p-1 border border-white/5">
                                         {TIMEFRAMES.map(tf => <button key={tf.label} onClick={() => setTimeframe(tf.days)} className={`text-[8px] font-black px-3 py-1.5 rounded-lg ${timeframe === tf.days ? 'bg-brand-cyan/20 text-brand-cyan' : 'text-slate-500'}`}>{tf.label}</button>)}
                                     </div>
                                 </div>
-                                <div ref={chartContainerRef} className="w-full h-[320px] mt-10" style={{ width: '100%' }} />
+                                {candleData.length === 0 ? (
+                                    <div className="w-full h-[320px] mt-10 flex flex-col items-center justify-center text-center px-6">
+                                        <ActivityIcon className="w-7 h-7 text-brand-cyan/60 animate-pulse mb-2" />
+                                        <p className="text-xs font-mono text-slate-400">
+                                            {(settings.language as string) === 'uk' || (settings.language as string) === 'ua'
+                                                ? 'Отримання реальних OHLC-свічок з біржового API...'
+                                                : settings.language === 'ru'
+                                                ? 'Загрузка реальных OHLC-свечей с биржевого API...'
+                                                : 'Syncing live OHLC exchange candles...'}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div ref={chartContainerRef} className="w-full h-[320px] mt-10" style={{ width: '100%' }} />
+                                )}
                             </div>
 
                             {/* Stage 5 Quant Panel */}
@@ -341,25 +349,33 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                                         <p className="text-[8px] text-slate-500 font-black uppercase">Fractal_Dimension (FDI)</p>
                                         <HelpIndicator id="asset_chart" />
                                     </div>
-                                    <p className={`text-lg font-black font-orbitron ${quant.fdi > 1.5 ? 'text-brand-cyan' : 'text-brand-purple'}`}>{quant.fdi.toFixed(3)}</p>
+                                    <p className={`text-lg font-black font-orbitron tabular-nums ${quant.fdi > 1.5 ? 'text-brand-cyan' : 'text-brand-purple'}`}>{quant.fdi.toFixed(3)}</p>
                                     <p className="text-[7px] text-slate-600 mt-1 uppercase">{quant.fdi > 1.5 ? 'Random_Noise' : 'Trending_Order'}</p>
                                 </div>
                                 <div className="bg-brand-card/60 border border-white/10 rounded-2xl p-4">
                                     <p className="text-[8px] text-slate-500 font-black uppercase mb-1">Market_Entropy</p>
-                                    <p className="text-lg font-black font-orbitron text-white">{quant.entropy.toFixed(3)}</p>
+                                    <p className="text-lg font-black font-orbitron text-white tabular-nums">{quant.entropy.toFixed(3)}</p>
                                     <p className="text-[7px] text-slate-600 mt-1 uppercase">Complexity_Level</p>
                                 </div>
                                 <div className="bg-brand-card/60 border border-white/10 rounded-2xl p-4 col-span-2">
                                     <p className="text-[8px] text-slate-500 font-black uppercase mb-2">Volume_Profile (POC)</p>
-                                    <div className="h-16 flex items-end gap-1">
-                                        {Array.from({length: 20}).map((_, i) => {
-                                            const height = Math.random() * 100;
-                                            const isPOC = i === 12;
-                                            return (
-                                                <div key={i} className={`flex-1 rounded-t-sm transition-all ${isPOC ? 'bg-brand-cyan' : 'bg-brand-purple/40'}`} style={{ height: `${height}%` }}></div>
-                                            );
-                                        })}
-                                    </div>
+                                    {(() => {
+                                        const maxVol = volumeBins.length > 0 ? Math.max(...volumeBins.map(b => b.volume), 1) : 1;
+                                        return volumeBins.length > 0 ? (
+                                            <div className="h-16 flex items-end gap-1">
+                                                {volumeBins.map((bin, i) => {
+                                                    const height = Math.max(8, Math.round((bin.volume / maxVol) * 100));
+                                                    return (
+                                                        <div key={i} className={`flex-1 rounded-t-sm transition-all ${bin.isPOC ? 'bg-brand-cyan' : 'bg-brand-purple/40'}`} style={{ height: `${height}%` }} title={`$${bin.price.toFixed(2)}`}></div>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <div className="h-16 flex items-center justify-center text-[10px] font-mono text-slate-500">
+                                                N/A
+                                            </div>
+                                        );
+                                    })()}
                                     <div className="flex justify-between mt-2">
                                         <span className="text-[8px] font-mono text-slate-500">VAL</span>
                                         <span className="text-[8px] font-mono text-brand-cyan font-bold">Point of Control</span>
@@ -387,8 +403,8 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                                                 return (
                                                     <div key={`ask-${i}`} className="relative h-6 flex items-center justify-between px-2 group">
                                                         <div className="absolute top-0 right-0 h-full bg-red-500/10 transition-all" style={{ width: `${depth}%` }}></div>
-                                                        <span className="text-[10px] font-mono text-red-400 relative z-10">{price.toFixed(2)}</span>
-                                                        <span className="text-[10px] font-mono text-slate-400 relative z-10">{size.toFixed(2)}</span>
+                                                        <span className="text-[10px] font-mono text-red-400 relative z-elevated">{price.toFixed(2)}</span>
+                                                        <span className="text-[10px] font-mono text-slate-400 relative z-elevated">{size.toFixed(2)}</span>
                                                     </div>
                                                 );
                                             })}
@@ -402,8 +418,8 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                                                 return (
                                                     <div key={`bid-${i}`} className="relative h-6 flex items-center justify-between px-2 group">
                                                         <div className="absolute top-0 left-0 h-full bg-green-500/10 transition-all" style={{ width: `${depth}%` }}></div>
-                                                        <span className="text-[10px] font-mono text-green-400 relative z-10">{price.toFixed(2)}</span>
-                                                        <span className="text-[10px] font-mono text-slate-400 relative z-10">{size.toFixed(2)}</span>
+                                                        <span className="text-[10px] font-mono text-green-400 relative z-elevated">{price.toFixed(2)}</span>
+                                                        <span className="text-[10px] font-mono text-slate-400 relative z-elevated">{size.toFixed(2)}</span>
                                                     </div>
                                                 );
                                             })}
@@ -534,11 +550,17 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                                 {aiLoading ? <div className="text-xs text-slate-500 animate-pulse font-mono">📡 LINKING_TO_GLOBAL_SEARCH...</div> : (
                                     <div className="space-y-4">
                                         <p className="text-sm text-slate-200 font-mono leading-relaxed italic">
-                                            "{aiReport || (settings.language === 'ua' ? 'Технічний аналіз тимчасово оновлюється. Очікуйте синхронізації з блокчейн-вектором.' : settings.language === 'pl' ? 'Analiza techniczna jest tymczasowo aktualizowana. Czekaj na synchronizację sygnałów.' : 'Technical analysis matrix momentarily recycling. Waiting for system vector lock...')}"
+                                            "{aiReport || ((settings.language as string) === 'uk' || (settings.language as string) === 'ua'
+                                                ? 'Технічний аналіз тимчасово оновлюється. Очікуйте синхронізації з блокчейн-вектором.'
+                                                : settings.language === 'ru'
+                                                ? 'Технический анализ временно обновляется. Ожидайте синхронизации с блокчейн-вектором.'
+                                                : settings.language === 'pl'
+                                                ? 'Analiza techniczna jest tymczasowo aktualizowana. Czekaj na synchronizację sygnałów.'
+                                                : 'Technical analysis matrix momentarily recycling. Waiting for system vector lock...')}"
                                         </p>
                                         <div className="flex items-center gap-2 mt-4 pt-4 border-t border-white/5">
                                             <GlobeIcon className="w-3 h-3 text-brand-cyan" />
-                                            <span className="text-[8px] text-slate-500 font-black uppercase">Verified via Google Search Grounding</span>
+                                            <span className="text-[8px] text-slate-500 font-black uppercase">Verified via Neural Matrix Grounding</span>
                                         </div>
                                     </div>
                                 )}
@@ -549,7 +571,17 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                 </div>
                 
                 <div className="p-4 sm:p-6 border-t border-white/5 bg-brand-bg shrink-0 flex gap-2">
-                    <button onClick={() => triggerHaptic('heavy')} aria-label={t('btn.execute_order') || "Виконати ордер"} className="flex-1 py-3 bg-brand-green text-black font-black font-orbitron rounded-xl shadow-2xl text-[10px] sm:text-xs tracking-widest uppercase active:scale-95">
+                    <button
+                        onClick={() => {
+                            triggerHaptic('heavy');
+                            if (asset.value > 0) {
+                                openPosition(asset.ticker, signal?.signal_type || 'LONG', 100, 1, asset.value);
+                                showToast(`${t('signals.trade_opened')}: ${asset.ticker} ($100)`);
+                            }
+                        }}
+                        aria-label={t('btn.execute_order') || "Виконати ордер"}
+                        className="flex-1 py-3 bg-brand-green text-black font-black font-orbitron rounded-xl shadow-2xl text-[10px] sm:text-xs tracking-widest uppercase active:scale-95"
+                    >
                         {t('btn.execute_order')}
                     </button>
                     <button 
@@ -558,7 +590,7 @@ const AssetDetailModal: React.FC<{ asset: Asset, signal?: TradingSignal | null, 
                             const text = `Check out ${asset.name} (${asset.ticker}) on StorkCrypto!\nCurrent Price: $${asset.value.toFixed(2)}\n24h Change: ${asset.change.toFixed(2)}%`;
                             const channelUsername = 'storkcrypto'; 
                             const url = `https://t.me/${channelUsername}?text=${encodeURIComponent(text)}`;
-                            window.open(url, '_blank');
+                            safeOpenTelegramLink(url);
                         }}
                         aria-label="Поділитися активом у Telegram"
                         className="w-10 h-10 sm:w-12 sm:h-12 bg-[#0088cc] text-white rounded-xl flex items-center justify-center shadow-2xl active:scale-95 shrink-0"

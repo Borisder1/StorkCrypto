@@ -47,8 +47,11 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
     const [isProcessing, setIsProcessing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string>('');
     const [invoiceLink, setInvoiceLink] = useState<string>('');
+    const [showLegal, setShowLegal] = useState<'terms' | 'privacy' | null>(null);
 
     const isMountedRef = useRef(true);
+    const statusRef = useRef<PaymentStatus>(status);
+    statusRef.current = status;
     const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const timeoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -132,7 +135,11 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
         isMountedRef.current = true;
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                onClose();
+                if (showLegal) {
+                    setShowLegal(null);
+                } else {
+                    onClose();
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
@@ -141,7 +148,7 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
             clearTimers();
             window.removeEventListener('keydown', handleKeyDown);
         };
-    }, [onClose]);
+    }, [onClose, showLegal]);
 
     // Backend order status check: strictly server-authoritative
     const checkBackendStatus = async (targetOrderId: string, silent: boolean = false) => {
@@ -230,9 +237,15 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                 })
             });
 
-            if (!res.ok) throw new Error('Помилка сервера при створенні наміру');
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData?.message || 'Помилка сервера при створенні платіжного наміру');
+            }
             const intent = await res.json();
-            const receiverAddress = intent.receiver || 'EQA0iByiHQCr0y13647167664654578132489060412356';
+            const receiverAddress = intent?.receiver;
+            if (!receiverAddress) {
+                throw new Error('Адреса казначейства на сервері не налаштована');
+            }
             const amountNano = intent.amountNano || (selectedPlan === 'STARTER' ? '1000000000' : selectedPlan === 'PRO' ? '2500000000' : '5000000000');
 
             setStatusMessage(`Очікуємо підтвердження переказу ${getTonAmount(selectedPlan)} TON у вашому гаманці...`);
@@ -249,30 +262,47 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
             };
 
             const result = await tonConnectUI.sendTransaction(tx);
-            const txHash = result?.boc ? `boc_${Date.now()}_${Math.random().toString(36).substring(2, 8)}` : `ton_tx_${Date.now()}`;
+            const proofBoc = result?.boc?.trim();
+            if (!proofBoc) {
+                throw new Error('Не отримано підпис транзакції (BOC) від гаманця');
+            }
 
-            // Верифікація платежу на бекенді
-            try {
-                await fetch('/api/payment/verify', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        method: 'TON',
-                        plan: selectedPlan,
-                        txHash: txHash,
-                        intentId: intent.intentId,
-                        senderAddress: tonAddress
-                    })
-                });
-            } catch {}
+            setStatusMessage('Верифікація транзакції у блокчейні TON...');
 
-            upgradeUserTier(selectedPlan, 30);
-            setStatus('PRO active');
-            setChargeId(txHash);
-            setIsProcessing(false);
-            triggerHaptic('success');
-            showToast(`🎉 Оплату ${getTonAmount(selectedPlan)} TON надіслано! ${selectedPlan} активовано на 30 днів.`);
+            const verifyRes = await fetch('/api/payment/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    method: 'TON',
+                    plan: selectedPlan,
+                    boc: proofBoc,
+                    intentId: intent.intentId,
+                    senderAddress: tonAddress
+                })
+            });
+
+            const verifyData = await verifyRes.json().catch(() => ({}));
+
+            if (!isMountedRef.current) return;
+
+            if (verifyRes.ok && (verifyData.success === true || verifyData.status === 'CONFIRMED')) {
+                upgradeUserTier(selectedPlan, 30);
+                setStatus('PRO active');
+                setChargeId(verifyData.txHash || `${proofBoc.slice(0, 12)}…`);
+                setIsProcessing(false);
+                triggerHaptic('success');
+                showToast(`🎉 Оплату ${getTonAmount(selectedPlan)} TON підтверджено! ${selectedPlan} активовано на 30 днів.`);
+            } else if (verifyRes.status === 202 || verifyData?.status === 'PENDING_CONFIRMATION') {
+                setStatus('Payment pending');
+                setChargeId(`${proofBoc.slice(0, 12)}…`);
+                setIsProcessing(false);
+                setStatusMessage(verifyData?.message || 'Транзакцію надіслано. Очікуємо фінального підтвердження в мережі TON.');
+                showToast('Транзакція в обробці у мережі TON');
+            } else {
+                throw new Error(verifyData?.message || 'Сервер не підтвердив транзакцію TON');
+            }
         } catch (err: any) {
+            if (!isMountedRef.current) return;
             setIsProcessing(false);
             setStatus('Payment failed');
             setStatusMessage(err?.message || 'Транзакцію скасовано користувачем або відхилено гаманцем');
@@ -330,7 +360,7 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
             setStatusMessage('Очікуємо оплату через Telegram Stars...');
 
             timeoutTimerRef.current = setTimeout(() => {
-                if (isMountedRef.current && status !== 'PRO active') {
+                if (isMountedRef.current && statusRef.current !== 'PRO active') {
                     clearTimers();
                     setIsProcessing(false);
                     setStatus('Payment pending');
@@ -663,7 +693,9 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                 className="w-full py-4 bg-gradient-to-r from-brand-cyan via-sky-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-black font-black font-orbitron text-xs rounded-2xl uppercase tracking-widest shadow-[0_0_25px_rgba(0,240,255,0.35)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]"
                             >
                                 <span className="text-sm">💎</span>
-                                <span>{tonWallet ? `Оплатити ${getTonAmount(selectedPlan)} TON через гаманець` : `Підключити TON Wallet & Оплатити ${getTonAmount(selectedPlan)} TON`}</span>
+                                <span>
+                                    {(tonWallet ? t('sub.pay_ton_btn') : t('sub.connect_and_pay_ton')).replace('{amount}', getTonAmount(selectedPlan))}
+                                </span>
                             </button>
                         )}
 
@@ -675,7 +707,7 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                 className="w-full py-4 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-black font-black font-orbitron text-xs rounded-2xl uppercase tracking-widest shadow-[0_0_25px_rgba(234,179,8,0.3)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]"
                             >
                                 <StarIcon className="w-4 h-4 text-black" />
-                                <span>Оплатити через Stars ({getStarsAmount(selectedPlan)} XTR)</span>
+                                <span>{t('sub.pay_stars_btn').replace('{amount}', String(getStarsAmount(selectedPlan)))}</span>
                             </button>
                         )}
 
@@ -701,7 +733,7 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                         className="w-full py-3.5 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-black font-black font-orbitron text-xs rounded-2xl uppercase tracking-widest transition-all flex items-center justify-center gap-2 min-h-[44px] shadow-md"
                                     >
                                         <StarIcon className="w-4 h-4 text-black" />
-                                        Відкрити платіж у Telegram
+                                        {t('sub.open_tg')}
                                     </a>
                                 )}
 
@@ -710,7 +742,7 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                     aria-label="View payment status"
                                     className="w-full py-3.5 bg-brand-cyan text-black font-bold font-orbitron text-xs rounded-2xl uppercase tracking-widest hover:bg-cyan-300 transition-all shadow-md min-h-[44px]"
                                 >
-                                    Перевірити статус оплати
+                                    {t('sub.check_status')}
                                 </button>
 
                                 <button
@@ -718,7 +750,7 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                     aria-label="Cancel"
                                     className="w-full py-3 bg-white/5 hover:bg-white/10 text-slate-400 font-semibold text-xs rounded-xl uppercase transition-colors min-h-[40px]"
                                 >
-                                    Скасувати
+                                    {t('sub.cancel')}
                                 </button>
                             </>
                         )}
@@ -730,14 +762,14 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                     aria-label="Retry payment"
                                     className="w-full py-4 bg-gradient-to-r from-brand-cyan to-blue-500 text-black font-black font-orbitron text-xs rounded-2xl uppercase tracking-widest transition-all min-h-[48px]"
                                 >
-                                    Повторити спробу
+                                    {t('sub.retry')}
                                 </button>
                                 <button
                                     onClick={onClose}
                                     aria-label="Cancel"
                                     className="w-full py-3 bg-white/5 text-slate-400 font-semibold text-xs rounded-xl uppercase transition-colors min-h-[40px]"
                                 >
-                                    Закрити
+                                    {t('sub.cancel')}
                                 </button>
                             </>
                         )}
@@ -748,13 +780,103 @@ const SubscriptionModal: React.FC<SubscriptionModalProps> = ({ onClose }) => {
                                 aria-label="Закрити"
                                 className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-black font-black font-orbitron text-xs rounded-2xl uppercase tracking-widest transition-all min-h-[48px]"
                             >
-                                Повернутися до терміналу
+                                {t('sub.back_btn')}
                             </button>
                         )}
                     </div>
 
+                    {/* Legal & Support Footer */}
+                    <div className="pt-3 border-t border-white/5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-slate-500 font-mono">
+                        <button 
+                            type="button" 
+                            onClick={() => { triggerHaptic('light'); setShowLegal('terms'); }}
+                            className="hover:text-slate-300 underline transition-colors"
+                        >
+                            Умови (Terms)
+                        </button>
+                        <span>·</span>
+                        <button 
+                            type="button" 
+                            onClick={() => { triggerHaptic('light'); setShowLegal('privacy'); }}
+                            className="hover:text-slate-300 underline transition-colors"
+                        >
+                            Конфіденційність (Privacy)
+                        </button>
+                        <span>·</span>
+                        <a 
+                            href="https://t.me/storkcrypto" 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                                triggerHaptic('light');
+                                const tg = (window as any).Telegram?.WebApp;
+                                if (tg?.openTelegramLink) {
+                                    e.preventDefault();
+                                    tg.openTelegramLink('https://t.me/storkcrypto');
+                                }
+                            }}
+                            className="hover:text-brand-cyan transition-colors"
+                        >
+                            Підтримка @storkcrypto
+                        </a>
+                    </div>
+
                 </div>
             </motion.section>
+
+            {/* Inline Legal Viewer Modal */}
+            {showLegal && (
+                <div 
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={showLegal === 'terms' ? 'Умови використання' : 'Політика конфіденційності'}
+                    className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in"
+                >
+                    <div className="bg-[#050b14] border border-white/20 rounded-2xl p-5 max-w-md w-full max-h-[80vh] flex flex-col shadow-2xl">
+                        <div className="flex justify-between items-center pb-3 border-b border-white/10 mb-3">
+                            <h3 className="text-sm font-bold text-white font-orbitron uppercase">
+                                {showLegal === 'terms' ? 'Умови використання (Terms)' : 'Політика конфіденційності (Privacy)'}
+                            </h3>
+                            <button
+                                onClick={() => { triggerHaptic('light'); setShowLegal(null); }}
+                                aria-label="Закрити"
+                                className="w-8 h-8 rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="overflow-y-auto custom-scrollbar flex-1 text-xs text-slate-300 font-mono leading-relaxed space-y-3 pr-1">
+                            {showLegal === 'terms' ? (
+                                <>
+                                    <p className="font-bold text-white">1. Загальні положення</p>
+                                    <p>StorkCrypto надає інформаційно-аналітичний інтерфейс для моніторингу відкритих блокчейн-даних. Сервіс не є брокером, фінансовим радником чи депозитарієм.</p>
+                                    <p className="font-bold text-white">2. Ризики та відсутність гарантій</p>
+                                    <p>Усі сигнали, теплові карти та розрахунки надаються за принципом «як є» (AS IS). Користувач несе одноосібну відповідальність за свої торгові та фінансові рішення.</p>
+                                    <p className="font-bold text-white">3. Відповідальність та ліміти</p>
+                                    <p>StorkCrypto не несе відповідальності за збитки внаслідок волатильності ринку, затримок постачальників котирувань або збоїв мереж блокчейну.</p>
+                                    <p className="font-bold text-white">4. Політика повернення коштів (Refunds)</p>
+                                    <p>Цифрові підписки у Telegram Stars підлягають стандартним правилам повернення згідно з Telegram Bot Developer Terms за запитом у службу підтримки.</p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="font-bold text-white">1. Збір та обробка даних</p>
+                                    <p>StorkCrypto не зберігає особисті паролі, seed-фрази чи приватні ключі гаманців. Для аналітики використовуються лише публічні адреси та анонімні ідентифікатори сесій Telegram.</p>
+                                    <p className="font-bold text-white">2. Локальне збереження (Storage)</p>
+                                    <p>Налаштування інтерфейсу та мови зберігаються локально на пристрої користувача. Будь-які чутливі кеші автоматично очищуються при виході з облікового запису.</p>
+                                    <p className="font-bold text-white">3. Зв'язок із підтримкою</p>
+                                    <p>Запити щодо видалення або експорту даних приймаються за адресою contact@storkcrypto.io або через офіційного бота підтримки @storkcrypto.</p>
+                                </>
+                            )}
+                        </div>
+                        <button
+                            onClick={() => { triggerHaptic('light'); setShowLegal(null); }}
+                            className="mt-4 w-full py-3 bg-brand-cyan text-black font-orbitron font-bold text-xs uppercase tracking-wider rounded-xl hover:bg-white transition-colors"
+                        >
+                            {t('legal.understood')}
+                        </button>
+                    </div>
+                </div>
+            )}
         </motion.div>
     );
 };

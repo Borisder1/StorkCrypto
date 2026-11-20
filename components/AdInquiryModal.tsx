@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { ShieldIcon, SendIcon, BarChartIcon } from './icons';
 import { getTranslation } from '../utils/translations';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface AdInquiryModalProps {
     onClose: () => void;
@@ -22,10 +23,15 @@ const AdInquiryModal: React.FC<AdInquiryModalProps> = ({ onClose }) => {
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
 
+    useScrollLock(true);
+
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = 'unset'; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const handleSubmit = () => {
         if (!brandName || !contact || !budget || !description) {
@@ -54,10 +60,13 @@ const AdInquiryModal: React.FC<AdInquiryModalProps> = ({ onClose }) => {
     if (success) {
         return (
             <motion.div 
+                role="dialog"
+                aria-modal="true"
+                aria-label={t('ad.success.title')}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 z-[160] flex items-center justify-center bg-black/90 backdrop-blur-md p-6"
+                className="fixed inset-0 z-modal flex items-center justify-center bg-black/90 backdrop-blur-md p-6"
             >
                 <motion.div 
                     initial={{ scale: 0.9, opacity: 0 }}
@@ -86,10 +95,13 @@ const AdInquiryModal: React.FC<AdInquiryModalProps> = ({ onClose }) => {
 
     return (
         <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ad-inquiry-title"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-modal flex items-end sm:items-center justify-center"
         >
             <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
             
@@ -98,15 +110,15 @@ const AdInquiryModal: React.FC<AdInquiryModalProps> = ({ onClose }) => {
                 animate={{ y: 0 }}
                 exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                className="relative z-10 w-full sm:max-w-md bg-[#0a0e1a] rounded-t-3xl sm:rounded-2xl border-t sm:border border-brand-border shadow-2xl flex flex-col max-h-[90vh]"
+                className="relative z-elevated w-full sm:max-w-md bg-[#0a0e1a] rounded-t-3xl sm:rounded-2xl border-t sm:border border-brand-border shadow-2xl flex flex-col max-h-[90vh]"
             >
                 
                 {/* Header */}
                 <div className="p-5 border-b border-brand-border bg-brand-card flex justify-between items-center shrink-0">
-                    <h2 className="font-orbitron font-bold text-lg text-white flex items-center gap-2">
+                    <h2 id="ad-inquiry-title" className="font-orbitron font-bold text-lg text-white flex items-center gap-2">
                         <BarChartIcon className="w-5 h-5 text-brand-purple" /> {t('ad.form.title')}
                     </h2>
-                    <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
+                    <button onClick={onClose} aria-label="Закрити форму реклами" className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
                 </div>
 
                 <div className="p-6 flex-1 overflow-y-auto custom-scrollbar">

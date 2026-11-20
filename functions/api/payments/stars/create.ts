@@ -3,44 +3,22 @@
 // Rejects unauthenticated or forged requests with HTTP 401
 
 import { OrdersStore, StarsOrder } from './ordersStore';
-import { verifyTelegramInitData } from './auth';
+import { verifyTelegramInitData, isLocalDevHost, getCorsHeaders } from './auth';
 
 interface Context {
   request: Request;
   env: Record<string, string>;
 }
 
-function getCorsHeaders(request: Request): Record<string, string> {
-  const origin = request.headers.get('Origin') || '';
-  const isAllowed = 
-    origin === 'https://storkcrypto.pages.dev' ||
-    origin.endsWith('.pages.dev') ||
-    origin.endsWith('.run.app') ||
-    origin.endsWith('telegram.org') ||
-    origin.endsWith('web.telegram.org') ||
-    origin.includes('localhost') ||
-    origin.includes('127.0.0.1');
-
-  const safeOrigin = isAllowed ? origin : 'https://storkcrypto.pages.dev';
-
-  return {
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': safeOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Dev-Test',
-    'Vary': 'Origin'
-  };
-}
-
 export async function onRequestOptions(context: Context): Promise<Response> {
   return new Response(null, {
     status: 204,
-    headers: getCorsHeaders(context.request),
+    headers: getCorsHeaders(context.request, 'POST, OPTIONS', 'Content-Type, Authorization', context.env),
   });
 }
 
 export async function onRequestPost(context: Context): Promise<Response> {
-  const headers = getCorsHeaders(context.request);
+  const headers = getCorsHeaders(context.request, 'POST, OPTIONS', 'Content-Type, Authorization', context.env);
 
   try {
     const authHeader = context.request.headers.get('Authorization') || '';
@@ -54,28 +32,25 @@ export async function onRequestPost(context: Context): Promise<Response> {
       rawInitData = body.initData;
     }
 
-    // P0: Enforce Telegram initData authentication
-    const host = context.request.headers.get('Host') || '';
-    const isDevHost = host.includes('localhost') || host.includes('127.0.0.1') || context.request.headers.get('X-Dev-Test') === 'true';
+    const isDevHost = isLocalDevHost(context.request, context.env);
     const botToken = context.env?.TELEGRAM_BOT_TOKEN || context.env?.BOT_TOKEN || '';
 
     const authResult = await verifyTelegramInitData(rawInitData, botToken, isDevHost);
 
     if (!authResult.valid || !authResult.userId) {
-      return new Response(JSON.stringify({
-        success: false,
-        error: 'UNAUTHORIZED',
-        message: 'Valid Telegram initData is required to create a Stars invoice',
-        detail: authResult.error
-      }), {
-        status: 401,
-        headers
-      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'UNAUTHORIZED',
+          message: 'Valid Telegram initData is required to create a Stars invoice',
+          detail: authResult.error,
+        }),
+        { status: 401, headers }
+      );
     }
 
     const userId = authResult.userId;
 
-    // Normalize plan name: support 'starter', 'STARTER', 'pro_monthly', 'pro', 'PRO', 'whale', 'WHALE'
     const rawPlan = String(body?.planId || body?.plan || 'pro_monthly').toLowerCase();
     let planId: 'STARTER' | 'PRO' | 'WHALE' = 'PRO';
     let amount = 250;
@@ -90,21 +65,20 @@ export async function onRequestPost(context: Context): Promise<Response> {
       planId = 'PRO';
       amount = 250;
     } else {
-      return new Response(JSON.stringify({
-        success: false,
-        error: 'INVALID_PLAN',
-        message: 'Plan must be strictly STARTER, PRO, or WHALE'
-      }), {
-        status: 400,
-        headers
-      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'INVALID_PLAN',
+          message: 'Plan must be strictly STARTER, PRO, or WHALE',
+        }),
+        { status: 400, headers }
+      );
     }
 
-    // Pricing enforced strictly on server — ignore any client-provided amount
     const clientRequestId = body?.clientRequestId ? String(body.clientRequestId) : '';
     const orderId = `STARS_ORD_${Date.now()}_${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
     const uniquePayload = `PAYLOAD_${orderId}_${userId}${clientRequestId ? `_${clientRequestId}` : ''}`;
-    const expiry = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30 mins TTL
+    const expiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
     const order: StarsOrder = {
       orderId,
@@ -115,13 +89,13 @@ export async function onRequestPost(context: Context): Promise<Response> {
       uniquePayload,
       expiry,
       status: 'PENDING',
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
 
-    OrdersStore.createOrder(order);
+    await OrdersStore.createOrderAsync(order, context.env);
 
-    // Create Telegram invoice link
-    let invoiceLink = `https://t.me/$stork_sub_${planId.toLowerCase()}_30d?startattach=${orderId}`;
+    const botUsername = (context.env?.TELEGRAM_BOT_USERNAME || 'StorkCryptoBot').replace(/^@/, '');
+    let invoiceLink = `https://t.me/${botUsername}?startapp=pay_${orderId}`;
 
     if (botToken) {
       try {
@@ -130,11 +104,11 @@ export async function onRequestPost(context: Context): Promise<Response> {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: `StorkCrypto ${planId}`,
-            description: `Доступ до ${planId}-функцій StorkCrypto на 30 днів`,
+            description: `Access to StorkCrypto ${planId} for 30 days`,
             payload: uniquePayload,
             currency: 'XTR',
-            prices: [{ label: `${planId} Monthly`, amount }]
-          })
+            prices: [{ label: `${planId} Monthly`, amount }],
+          }),
         });
 
         if (tgRes.ok) {
@@ -148,34 +122,34 @@ export async function onRequestPost(context: Context): Promise<Response> {
       }
     }
 
-    return new Response(JSON.stringify({
-      success: true,
-      invoiceUrl: invoiceLink,
-      invoiceLink: invoiceLink,
-      order: {
-        orderId: order.orderId,
-        userId: order.userId,
-        planId: order.planId,
-        amount: order.amount,
-        currency: order.currency,
-        uniquePayload: order.uniquePayload,
-        expiry: order.expiry,
-        status: order.status
-      },
-      title: `StorkCrypto ${planId}`,
-      description: `Доступ до ${planId}-функцій StorkCrypto на 30 днів`
-    }), {
-      status: 200,
-      headers
-    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        invoiceUrl: invoiceLink,
+        invoiceLink,
+        order: {
+          orderId: order.orderId,
+          userId: order.userId,
+          planId: order.planId,
+          amount: order.amount,
+          currency: order.currency,
+          uniquePayload: order.uniquePayload,
+          expiry: order.expiry,
+          status: order.status,
+        },
+        title: `StorkCrypto ${planId}`,
+        description: `Access to StorkCrypto ${planId} for 30 days`,
+      }),
+      { status: 200, headers }
+    );
   } catch (err: any) {
-    return new Response(JSON.stringify({
-      success: false,
-      error: 'ORDER_CREATION_FAILED',
-      message: err?.message || 'Could not create Telegram Stars order'
-    }), {
-      status: 500,
-      headers
-    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: 'ORDER_CREATION_FAILED',
+        message: err?.message || 'Could not create Telegram Stars order',
+      }),
+      { status: 500, headers }
+    );
   }
 }

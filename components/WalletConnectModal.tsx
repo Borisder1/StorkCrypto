@@ -116,7 +116,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ onClose 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[120] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/95 backdrop-blur-md" onClick={onClose} aria-hidden="true" />
             
@@ -128,7 +128,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ onClose 
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                className="relative z-10 w-full max-w-sm bg-[#020617] border border-white/10 rounded-[2rem] overflow-hidden shadow-[0_0_80px_rgba(0,217,255,0.15)] flex flex-col my-auto"
+                className="relative z-elevated w-full max-w-sm bg-[#020617] border border-white/10 rounded-[2rem] overflow-hidden shadow-[0_0_80px_rgba(0,217,255,0.15)] flex flex-col my-auto"
             >
                 {/* Header Section */}
                 <div className="p-6 text-center bg-brand-card/40 border-b border-white/5 relative overflow-hidden">

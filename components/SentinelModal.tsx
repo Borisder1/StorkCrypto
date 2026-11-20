@@ -136,9 +136,9 @@ const SentinelModal: React.FC<SentinelModalProps> = ({ onClose }) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="sentinel-modal-title"
-            className="fixed inset-0 z-[150] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
@@ -156,7 +156,7 @@ const SentinelModal: React.FC<SentinelModalProps> = ({ onClose }) => {
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar relative z-10 flex flex-col sm:justify-center sm:items-center">
+            <div className="flex-1 overflow-y-auto no-scrollbar relative z-elevated flex flex-col sm:justify-center sm:items-center">
                 <div className="w-full sm:max-w-md bg-brand-card/60 sm:border border-white/10 sm:rounded-[2.5rem] shadow-2xl flex flex-col sm:my-6">
                 
                 {/* TAB SWITCHER */}
@@ -189,7 +189,7 @@ const SentinelModal: React.FC<SentinelModalProps> = ({ onClose }) => {
                                     onClick={() => toggle('active')}
                                     className={`p-5 rounded-3xl border transition-all cursor-pointer relative overflow-hidden group ${config.active ? 'bg-brand-cyan/10 border-brand-cyan shadow-[0_0_20px_rgba(0,217,255,0.1)]' : 'bg-black/40 border-white/10'}`}
                                 >
-                                    <div className="flex justify-between items-center relative z-10">
+                                    <div className="flex justify-between items-center relative z-elevated">
                                         <div>
                                             <h3 className={`font-black text-sm uppercase mb-1 ${config.active ? 'text-white' : 'text-slate-400'}`}>{config.active ? t('sentinel.armed') : t('sentinel.disarmed')}</h3>
                                             <p className="text-[9px] font-mono text-slate-500">{t('sentinel.status')}</p>

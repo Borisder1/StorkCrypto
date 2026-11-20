@@ -4,7 +4,7 @@ import { getTranslation } from '../utils/translations';
 import { triggerHaptic } from '../utils/haptics';
 import { AcademyCategory } from '../types';
 import { 
-    BookIcon, ShieldIcon, ZapIcon, SparklesIcon, ChevronRightIcon, BrainIcon, AwardIcon 
+    BookIcon, ShieldIcon, ZapIcon, SparklesIcon, ChevronRightIcon
 } from './icons';
 
 export const AcademyBannerWidget: React.FC = () => {
@@ -13,11 +13,25 @@ export const AcademyBannerWidget: React.FC = () => {
 
     const [academyLang, setAcademyLang] = React.useState<string>(() => {
         try {
-            return localStorage.getItem('stork_academy_lang') || (settings?.language === 'en' ? 'en' : 'uk');
+            const saved = localStorage.getItem('stork_academy_lang');
+            if (saved === 'uk' || saved === 'ru' || saved === 'en') return saved;
+            const l = (settings?.language as string) || 'en';
+            if (l === 'ru') return 'ru';
+            if (l === 'uk' || l === 'ua') return 'uk';
+            return 'en';
         } catch {
             return 'uk';
         }
     });
+
+    React.useEffect(() => {
+        const l = (settings?.language as string) || 'en';
+        const mapped = l === 'ru' ? 'ru' : (l === 'uk' || l === 'ua') ? 'uk' : 'en';
+        setAcademyLang(mapped);
+        try {
+            localStorage.setItem('stork_academy_lang', mapped);
+        } catch {}
+    }, [settings?.language]);
 
     React.useEffect(() => {
         const handler = () => {
@@ -48,7 +62,7 @@ export const AcademyBannerWidget: React.FC = () => {
     return (
         <section 
             aria-labelledby="academy-widget-title"
-            className="relative rounded-3xl bg-gradient-to-b from-[#0a1122] via-[#050b14] to-[#020617] border border-brand-purple/30 p-4 sm:p-5 shadow-[0_0_30px_rgba(189,0,255,0.08)] overflow-hidden transition-all"
+            className="relative rounded-3xl bg-gradient-to-b from-[#0a1122] via-[#050b14] to-[#020617] border border-brand-purple/30 p-4 sm:p-5 shadow-[0_0_24px_rgba(189,0,255,0.08)] overflow-hidden transition-all"
         >
             {/* Ambient Background Glows */}
             <div className="absolute -top-12 -right-12 w-48 h-48 bg-brand-purple/15 rounded-full blur-3xl pointer-events-none" />
@@ -58,7 +72,7 @@ export const AcademyBannerWidget: React.FC = () => {
             <button 
                 type="button"
                 onClick={() => handleOpen()}
-                aria-label="Відкрити всю Академію трейдингу"
+                aria-label={t('academy.title')}
                 className="w-full text-left relative z-10 flex items-center justify-between gap-3 mb-3 p-3 rounded-2xl cursor-pointer bg-white/[0.02] hover:bg-white/[0.06] active:scale-[0.98] transition-all group border border-white/5 hover:border-brand-purple/30 focus-visible:ring-2 focus-visible:ring-brand-purple/50 focus:outline-none touch-manipulation select-none"
             >
                 <div className="flex items-center gap-3 min-w-0">
@@ -82,7 +96,7 @@ export const AcademyBannerWidget: React.FC = () => {
 
                 {/* Direct link button & indicator */}
                 <div className="flex items-center gap-1.5 text-xs font-orbitron font-bold text-brand-purple group-hover:text-white bg-brand-purple/10 group-hover:bg-brand-purple/20 border border-brand-purple/30 px-3 py-2 rounded-xl transition-all shrink-0">
-                    <span className="hidden xs:inline">Всі теми</span>
+                    <span className="hidden xs:inline">{t('academy.all_topics')}</span>
                     <ChevronRightIcon className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </div>
             </button>
@@ -91,9 +105,9 @@ export const AcademyBannerWidget: React.FC = () => {
             <div className="relative z-10 flex items-center justify-between bg-black/40 border border-white/10 rounded-2xl p-2.5 mb-3.5 shadow-inner">
                 <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 pl-1">
                     <span>🌐</span>
-                    <span>Мова курсу:</span>
+                    <span>{t('academy.course_lang')}</span>
                 </span>
-                <div className="flex items-center gap-1.5" role="group" aria-label="Мова навчання Академії">
+                <div className="flex items-center gap-1.5" role="group" aria-label={t('academy.lang_label')}>
                     {[
                         { id: 'uk', label: 'УКР', flag: '🇺🇦' },
                         { id: 'en', label: 'ENG', flag: '🇬🇧' },
@@ -105,8 +119,8 @@ export const AcademyBannerWidget: React.FC = () => {
                                 key={item.id}
                                 type="button"
                                 aria-pressed={isCurrent}
-                                aria-label={`Обрати мову навчання: ${item.label}`}
-                                title={`Обрати мову навчання: ${item.label}`}
+                                aria-label={`${t('academy.course_lang')} ${item.label}`}
+                                title={`${t('academy.course_lang')} ${item.label}`}
                                 onClick={(e) => handleSelectLanguage(item.id, e)}
                                 className={`px-2.5 py-1 min-h-[32px] rounded-lg text-[10px] font-mono font-bold transition-all flex items-center gap-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple ${
                                     isCurrent
@@ -122,14 +136,66 @@ export const AcademyBannerWidget: React.FC = () => {
                 </div>
             </div>
 
+            {/* Direct 1-Tap Quick Knowledge Jump Bar: Bitcoin, Trading, 17 Market Patterns, Smart Money */}
+            <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3.5">
+                <button
+                    type="button"
+                    onClick={() => handleOpen('BASICS')}
+                    className="p-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-left transition-all active:scale-95"
+                >
+                    <span className="block text-[10px] font-orbitron font-black text-amber-300 truncate">
+                        {academyLang === 'en' ? '₿ What is Bitcoin' : academyLang === 'ru' ? '₿ Что такое Bitcoin' : '₿ Що таке Bitcoin'}
+                    </span>
+                    <span className="block text-[9px] font-mono text-slate-400 truncate mt-0.5">
+                        {academyLang === 'en' ? 'Halving & Blockchain' : academyLang === 'ru' ? 'Халвинг и блокчейн' : 'Халвінг та блокчейн'}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleOpen('TRADING')}
+                    className="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-left transition-all active:scale-95"
+                >
+                    <span className="block text-[10px] font-orbitron font-black text-emerald-300 truncate">
+                        {academyLang === 'en' ? '📊 What is Trading' : academyLang === 'ru' ? '📊 Что такое Трейдинг' : '📊 Що таке Трейдинг'}
+                    </span>
+                    <span className="block text-[9px] font-mono text-slate-400 truncate mt-0.5">
+                        {academyLang === 'en' ? 'Long/Short · Spot/Fut' : academyLang === 'ru' ? 'Long/Short · Спот/Фьюч' : 'Long/Short · Спот/Ф’юч'}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleOpen('PATTERNS')}
+                    className="p-2.5 rounded-xl bg-brand-cyan/10 hover:bg-brand-cyan/20 border border-brand-cyan/30 text-left transition-all active:scale-95"
+                >
+                    <span className="block text-[10px] font-orbitron font-black text-brand-cyan truncate">
+                        {academyLang === 'en' ? '🕯️ All 17 Patterns' : academyLang === 'ru' ? '🕯️ Все 17 Паттернов' : '🕯️ Всі 17 Патернів'}
+                    </span>
+                    <span className="block text-[9px] font-mono text-slate-400 truncate mt-0.5">
+                        {academyLang === 'en' ? 'Entry · SL · TP Charts' : academyLang === 'ru' ? 'Схемы Вход · SL · TP' : 'Схеми Вхід · SL · TP'}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleOpen('TECHNICAL')}
+                    className="p-2.5 rounded-xl bg-brand-purple/10 hover:bg-brand-purple/20 border border-brand-purple/30 text-left transition-all active:scale-95"
+                >
+                    <span className="block text-[10px] font-orbitron font-black text-brand-purple truncate">
+                        {academyLang === 'en' ? '🏦 Smart Money & TA' : academyLang === 'ru' ? '🏦 Smart Money и ТА' : '🏦 Smart Money & ТА'}
+                    </span>
+                    <span className="block text-[9px] font-mono text-slate-400 truncate mt-0.5">
+                        {academyLang === 'en' ? 'RSI · OB · FVG · Volume' : academyLang === 'ru' ? 'RSI · OB · FVG · Объемы' : 'RSI · OB · FVG · Об’єми'}
+                    </span>
+                </button>
+            </div>
+
             {/* 2-Column Bento Cards: Beginners & Pros */}
             <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-4">
                 
-                {/* Card 1: For Beginners (Основи & Блокчейн) - 100% Clickable Card */}
+                {/* Card 1: For Beginners */}
                 <button 
                     type="button"
                     onClick={() => handleOpen('BASICS')}
-                    aria-label="Перейти до уроків для початківців: Основи та Безпека"
+                    aria-label={t('academy.beginners_title')}
                     className="w-full text-left group relative rounded-2xl bg-black/40 hover:bg-black/60 border border-emerald-500/25 hover:border-emerald-400/60 p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden shadow-inner active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 touch-manipulation select-none"
                 >
                     <div className="absolute top-0 right-0 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all pointer-events-none" />
@@ -140,7 +206,7 @@ export const AcademyBannerWidget: React.FC = () => {
                                 <ShieldIcon className="w-3 h-3" />
                                 {t('academy.beginners_badge')}
                             </span>
-                            <span className="text-[10px] font-mono text-slate-400">Рівень 1</span>
+                            <span className="text-[10px] font-mono text-slate-400">{t('academy.level_1')}</span>
                         </div>
 
                         <h3 className="font-orbitron font-black text-white text-sm sm:text-base group-hover:text-emerald-300 transition-colors mb-1.5">
@@ -154,13 +220,13 @@ export const AcademyBannerWidget: React.FC = () => {
                         {/* Visual chips */}
                         <div className="flex flex-wrap gap-1.5 mb-4">
                             <span className="text-[10px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md text-slate-300">
-                                🛡️ 2FA & Сід-фрази
+                                {t('academy.chip_2fa')}
                             </span>
                             <span className="text-[10px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md text-slate-300">
-                                🧠 FOMO / FUD
+                                {t('academy.chip_fomo')}
                             </span>
                             <span className="text-[10px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md text-slate-300">
-                                📊 Базові свічки
+                                {t('academy.chip_candles')}
                             </span>
                         </div>
                     </div>
@@ -171,11 +237,11 @@ export const AcademyBannerWidget: React.FC = () => {
                     </div>
                 </button>
 
-                {/* Card 2: For Experienced / PRO (Smart Money, SMC, Order Blocks) - 100% Clickable Card */}
+                {/* Card 2: For Experienced / PRO */}
                 <button 
                     type="button"
                     onClick={() => handleOpen('PATTERNS')}
-                    aria-label="Перейти до PRO аналітики, SMC та 15с дрілів"
+                    aria-label={t('academy.pros_title')}
                     className="w-full text-left group relative rounded-2xl bg-black/40 hover:bg-black/60 border border-brand-cyan/25 hover:border-brand-cyan/60 p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden shadow-inner active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan touch-manipulation select-none"
                 >
                     <div className="absolute top-0 right-0 w-28 h-28 bg-brand-cyan/10 rounded-full blur-2xl group-hover:bg-brand-cyan/20 transition-all pointer-events-none" />
@@ -186,7 +252,7 @@ export const AcademyBannerWidget: React.FC = () => {
                                 <ZapIcon className="w-3 h-3" />
                                 {t('academy.pros_badge')}
                             </span>
-                            <span className="text-[10px] font-mono text-brand-purple font-bold">PRO SMC</span>
+                            <span className="text-[10px] font-mono text-brand-purple font-bold">17 PATTERNS + SMC</span>
                         </div>
 
                         <h3 className="font-orbitron font-black text-white text-sm sm:text-base group-hover:text-brand-cyan transition-colors mb-1.5">
@@ -200,13 +266,13 @@ export const AcademyBannerWidget: React.FC = () => {
                         {/* Visual chips */}
                         <div className="flex flex-wrap gap-1.5 mb-4">
                             <span className="text-[10px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md text-slate-300">
-                                🎯 Smart Money (SMC)
+                                {t('academy.chip_smc')}
                             </span>
                             <span className="text-[10px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md text-slate-300">
-                                📦 Order Blocks & FVG
+                                {t('academy.chip_ob')}
                             </span>
                             <span className="text-[10px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md text-slate-300">
-                                ⚡ 15с Тактичні дріли
+                                {t('academy.chip_drills')}
                             </span>
                         </div>
                     </div>
@@ -227,14 +293,16 @@ export const AcademyBannerWidget: React.FC = () => {
                 </div>
 
                 <button
-                    onClick={() => handleOpen()}
-                    aria-label="Відкрити всю Академію"
-                    className="sm:hidden w-full py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-white font-orbitron font-bold text-xs flex items-center justify-center gap-1 transition-colors"
+                    type="button"
+                    onClick={() => handleOpen('ALL')}
+                    aria-label={t('academy.view_all_mobile')}
+                    className="sm:hidden w-full py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-white font-orbitron font-bold text-xs flex items-center justify-center gap-1 transition-colors"
                 >
-                    <span>Переглянути всі матеріали</span>
+                    <span>{t('academy.view_all_mobile')}</span>
                     <ChevronRightIcon className="w-3.5 h-3.5" />
                 </button>
             </div>
         </section>
     );
 };
+

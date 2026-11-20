@@ -3,10 +3,11 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useStore } from '../store';
 import { triggerHaptic } from '../utils/haptics';
 import { getTranslation } from '../utils/translations';
+import { resolveTelegramAvatarUrl, resolveTelegramDisplayName } from '../utils/telegram';
 import { 
     RadarIcon, ActivityIcon, PieChartIcon, NewspaperIcon, BotIcon,
     ShieldIcon, ZapIcon, GlobeIcon, WalletIcon, BellIcon, UsersIcon, SparklesIcon,
-    TerminalIcon, SearchIcon, AwardIcon
+    TerminalIcon, SearchIcon, AwardIcon, BookIcon, UserIcon
 } from './icons';
 
 interface CategorizedHubModalProps {
@@ -17,7 +18,9 @@ interface CategorizedHubModalProps {
 export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen, onClose }) => {
     const { 
         settings,
+        userStats,
         navigateTo, 
+        openAcademy,
         setShowAirdrop, 
         setShowCalendar, 
         setShowSentinel, 
@@ -35,6 +38,7 @@ export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen
 
     const t = (key: string) => getTranslation(settings?.language || 'en', key);
     const [searchQuery, setSearchQuery] = useState('');
+    const [avatarErr, setAvatarErr] = useState(false);
 
     React.useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -54,40 +58,46 @@ export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen
         onClose();
     };
 
+    const resolvedAvatar = !avatarErr ? resolveTelegramAvatarUrl(userStats?.avatarUrl, userStats?.username) : null;
+    const tgIdentity = resolveTelegramDisplayName(userStats || {}, t('nav.profile'));
+
     const categories = [
         {
             title: t('hub.cat_ai'),
             items: [
-                { name: "AI Trading Signals", icon: <ActivityIcon className="text-brand-cyan" />, desc: t('hub.signals_desc'), action: () => handleAction(() => navigateTo('signals')) },
-                { name: "Whale Radar Pro", icon: <RadarIcon className="text-purple-400" />, desc: t('hub.whale_radar_desc'), action: () => handleAction(() => setShowWhaleRadar(true)) },
-                { name: "Liquidation Heatmap", icon: <ZapIcon className="text-amber-400" />, desc: t('hub.heatmap_desc'), action: () => handleAction(() => setShowLiquidationHeatmap(true)) },
-                { name: "Sentiment Pulse", icon: <SparklesIcon className="text-pink-400" />, desc: t('hub.sentiment_desc'), action: () => handleAction(() => setShowSentimentPulse(true)) },
-                { name: "Competitor Matrix", icon: <GlobeIcon className="text-blue-400" />, desc: t('hub.matrix_desc'), action: () => handleAction(() => setShowCompetitorMatrix(true)) },
+                { name: t('hub.tool_signals'), icon: <ActivityIcon className="text-brand-cyan" />, desc: t('hub.signals_desc'), action: () => handleAction(() => navigateTo('signals')) },
+                { name: t('hub.tool_whale'), icon: <RadarIcon className="text-purple-400" />, desc: t('hub.whale_radar_desc'), action: () => handleAction(() => setShowWhaleRadar(true)) },
+                { name: t('hub.tool_heatmap'), icon: <ZapIcon className="text-amber-400" />, desc: t('hub.heatmap_desc'), action: () => handleAction(() => setShowLiquidationHeatmap(true)) },
+                { name: t('hub.tool_sentiment'), icon: <SparklesIcon className="text-pink-400" />, desc: t('hub.sentiment_desc'), action: () => handleAction(() => setShowSentimentPulse(true)) },
+                { name: t('hub.tool_matrix'), icon: <GlobeIcon className="text-blue-400" />, desc: t('hub.matrix_desc'), action: () => handleAction(() => setShowCompetitorMatrix(true)) },
+                { name: t('hub.tool_analytics'), icon: <PieChartIcon className="text-brand-cyan" />, desc: t('analytics.title'), action: () => handleAction(() => navigateTo('analytics')) },
             ]
         },
         {
             title: t('hub.cat_scanners'),
             items: [
-                { name: "Market Scanner", icon: <RadarIcon className="text-brand-green" />, desc: t('hub.scanner_desc'), action: () => handleAction(() => navigateTo('scanner')) },
-                { name: "Strategy Builder", icon: <TerminalIcon className="text-amber-300" />, desc: t('hub.strategy_desc'), action: () => handleAction(() => setShowStrategyBuilder(true)) },
-                { name: "Crypto Tax Calculator", icon: <PieChartIcon className="text-emerald-400" />, desc: t('hub.tax_desc'), action: () => handleAction(() => setShowTaxCalculator(true)) },
-                { name: "Sentinel Security", icon: <ShieldIcon className="text-red-400" />, desc: t('hub.sentinel_desc'), action: () => handleAction(() => setShowSentinel(true)) },
+                { name: t('hub.tool_scanner'), icon: <RadarIcon className="text-brand-green" />, desc: t('hub.scanner_desc'), action: () => handleAction(() => navigateTo('scanner')) },
+                { name: t('hub.tool_strategy'), icon: <TerminalIcon className="text-amber-300" />, desc: t('hub.strategy_desc'), action: () => handleAction(() => setShowStrategyBuilder(true)) },
+                { name: t('hub.tool_tax'), icon: <PieChartIcon className="text-emerald-400" />, desc: t('hub.tax_desc'), action: () => handleAction(() => setShowTaxCalculator(true)) },
+                { name: t('hub.tool_sentinel'), icon: <ShieldIcon className="text-red-400" />, desc: t('hub.sentinel_desc'), action: () => handleAction(() => setShowSentinel(true)) },
             ]
         },
         {
             title: t('hub.cat_news'),
             items: [
-                { name: "Crypto News", icon: <NewspaperIcon className="text-blue-400" />, desc: t('hub.news_desc'), action: () => handleAction(() => navigateTo('news')) },
-                { name: "Economic Calendar", icon: <ZapIcon className="text-amber-400" />, desc: t('hub.calendar_desc'), action: () => handleAction(() => setShowCalendar(true)) },
+                { name: t('nav.media'), icon: <BookIcon className="text-brand-purple" />, desc: t('hub.academy_desc'), action: () => handleAction(() => openAcademy('ALL')) },
+                { name: t('nav.news'), icon: <NewspaperIcon className="text-blue-400" />, desc: t('hub.news_desc'), action: () => handleAction(() => navigateTo('news')) },
+                { name: t('hub.tool_calendar'), icon: <ZapIcon className="text-amber-400" />, desc: t('hub.calendar_desc'), action: () => handleAction(() => setShowCalendar(true)) },
             ]
         },
         {
             title: t('hub.cat_rewards'),
             items: [
-                { name: "Airdrop Station", icon: <AwardIcon className="text-amber-300" />, desc: t('hub.airdrop_desc'), action: () => handleAction(() => setShowAirdrop(true)) },
-                { name: "Referral Program", icon: <UsersIcon className="text-emerald-400" />, desc: t('hub.referral_desc'), action: () => handleAction(() => setShowReferral(true)) },
-                { name: "Leaderboard", icon: <SparklesIcon className="text-yellow-400" />, desc: t('hub.leaderboard_desc'), action: () => handleAction(() => setShowLeaderboard(true)) },
-                { name: "PRO Membership", icon: <AwardIcon className="text-purple-400" />, desc: t('hub.pro_desc'), action: () => handleAction(() => setSubscriptionOpen(true)) },
+                { name: t('nav.profile'), icon: <UserIcon className="text-brand-cyan" />, desc: t('hub.profile_desc'), action: () => handleAction(() => navigateTo('profile')) },
+                { name: t('hub.tool_airdrop'), icon: <AwardIcon className="text-amber-300" />, desc: t('hub.airdrop_desc'), action: () => handleAction(() => setShowAirdrop(true)) },
+                { name: t('hub.tool_referral'), icon: <UsersIcon className="text-emerald-400" />, desc: t('hub.referral_desc'), action: () => handleAction(() => setShowReferral(true)) },
+                { name: t('hub.tool_leaderboard'), icon: <SparklesIcon className="text-yellow-400" />, desc: t('hub.leaderboard_desc'), action: () => handleAction(() => setShowLeaderboard(true)) },
+                { name: t('hub.tool_pro'), icon: <AwardIcon className="text-purple-400" />, desc: t('hub.pro_desc'), action: () => handleAction(() => setSubscriptionOpen(true)) },
             ]
         }
     ];
@@ -102,7 +112,7 @@ export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen
 
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[40] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4">
+            <div className="fixed inset-0 z-modal flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4">
                 <motion.div 
                     role="dialog"
                     aria-modal="true"
@@ -134,6 +144,40 @@ export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen
                             className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white"
                         >
                             ✕
+                        </button>
+                    </div>
+
+                    {/* Top Quick Access: User Profile & Crypto Academy */}
+                    <div className="px-3 pt-3 pb-2 bg-black/30 border-b border-white/10 grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            onClick={() => handleAction(() => navigateTo('profile'))}
+                            className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-gradient-to-r from-brand-cyan/15 to-white/5 hover:from-brand-cyan/25 border border-brand-cyan/35 text-left transition-all active:scale-95"
+                        >
+                            <div className="w-10 h-10 rounded-xl bg-black/60 border border-brand-cyan/40 overflow-hidden flex items-center justify-center shrink-0">
+                                {resolvedAvatar ? (
+                                    <img src={resolvedAvatar} alt={tgIdentity.displayName} onError={() => setAvatarErr(true)} className="w-full h-full object-cover" />
+                                ) : (
+                                    <UserIcon className="w-5 h-5 text-brand-cyan" />
+                                )}
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-orbitron font-black text-white truncate">{tgIdentity.displayName}</p>
+                                <p className="text-[9px] font-mono text-brand-cyan truncate">{t('nav.profile')} · LVL {userStats?.level || 1}</p>
+                            </div>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleAction(() => openAcademy('ALL'))}
+                            className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-gradient-to-r from-brand-purple/20 to-white/5 hover:from-brand-purple/30 border border-brand-purple/35 text-left transition-all active:scale-95"
+                        >
+                            <div className="w-10 h-10 rounded-xl bg-brand-purple/20 border border-brand-purple/40 flex items-center justify-center shrink-0 text-brand-purple">
+                                <BookIcon className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-orbitron font-black text-white truncate">{t('nav.media')}</p>
+                                <p className="text-[9px] font-mono text-brand-purple truncate">Bitcoin · 17 Patterns</p>
+                            </div>
                         </button>
                     </div>
 

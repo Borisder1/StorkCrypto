@@ -62,18 +62,18 @@ const ShareModal: React.FC<ShareModalProps> = ({ onClose, totalValue, totalPnL, 
             role="dialog"
             aria-modal="true"
             aria-labelledby="share-modal-title"
-            className="fixed inset-0 z-[80] flex items-center justify-center p-6 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-6 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-lg animate-fade-in" onClick={onClose}></div>
             
-            <div className="relative z-10 w-full max-w-sm animate-zoom-in max-h-[90vh] sm:max-h-[85vh] flex flex-col justify-center my-auto">
+            <div className="relative z-elevated w-full max-w-sm animate-zoom-in max-h-[90vh] sm:max-h-[85vh] flex flex-col justify-center my-auto">
                 
                 <div className="bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] relative transform transition-transform hover:scale-[1.01]">
                     <div className="absolute inset-0 bg-cyber-grid opacity-20"></div>
                     <div className="absolute -top-20 -right-20 w-60 h-60 bg-brand-cyan/20 rounded-full blur-[50px]"></div>
                     <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-brand-purple/20 rounded-full blur-[50px]"></div>
 
-                    <div className="p-8 relative z-10 text-center">
+                    <div className="p-8 relative z-elevated text-center">
                         <div className="flex justify-center mb-6">
                              <div className="w-16 h-16 bg-gradient-to-br from-brand-bg to-brand-dark border border-brand-cyan/50 rounded-2xl flex items-center justify-center shadow-lg">
                                 <StorkIcon className="w-8 h-8 text-brand-cyan" />

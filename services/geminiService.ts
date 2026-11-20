@@ -1,9 +1,5 @@
-import { GoogleGenAI, Type } from "@google/genai";
 import { NewsArticle, AgentAnalysis, AssetMetrics, TradingSignal } from '../types';
-import { supabase } from './supabaseClient';
 import { strategyMemoryService } from './strategyMemoryService';
-
-const USE_EDGE_FUNCTION = true; // Set to false for local AI Studio development. Switch to true for production deployment.
 
 const parseCleanJSON = (text: string) => {
     try {
@@ -14,10 +10,19 @@ const parseCleanJSON = (text: string) => {
     } catch (e) { return null; }
 };
 
+const normalizeLang = (lang?: string): 'en' | 'uk' | 'pl' | 'ru' => {
+    const l = (lang || 'en').toLowerCase();
+    if (l === 'ua' || l === 'uk') return 'uk';
+    if (l === 'ru') return 'ru';
+    if (l === 'pl') return 'pl';
+    return 'en';
+};
+
 const localDeterministicAI = (prompt: string, config: any = {}) => {
     const isJson = config.responseMimeType === 'application/json';
-    const isUa = prompt.includes('Ukrainian') || prompt.includes('ua') || prompt.includes('Україн') || prompt.includes('ГОРИЗОНТ');
-    const isPl = prompt.includes('pl') || prompt.includes('pol') || prompt.includes('Polsk') || prompt.includes('HORYZONT');
+    const isUa = prompt.includes('Ukrainian') || prompt.includes('uk') || prompt.includes('ua') || prompt.includes('Україн') || prompt.includes('ГОРИЗОНТ');
+    const isRu = !isUa && (prompt.includes('Russian') || prompt.includes('Русск') || prompt.includes('lang:ru'));
+    const isPl = !isUa && !isRu && (prompt.includes('Polish') || prompt.includes('Polsk') || prompt.includes('HORYZONT'));
 
     if (isJson) {
         if (prompt.includes('signals') || prompt.includes('Arbiter')) {
@@ -77,7 +82,7 @@ const localDeterministicAI = (prompt: string, config: any = {}) => {
         }
 
         if (prompt.includes('headline') || prompt.includes('news')) {
-            const newsList = isUa ? MOCK_NEWS['ua'] : isPl ? MOCK_NEWS['pl'] : MOCK_NEWS['en'];
+            const newsList = isUa ? MOCK_NEWS['uk'] : isRu ? MOCK_NEWS['ru'] : isPl ? MOCK_NEWS['pl'] : MOCK_NEWS['en'];
             return newsList.map(n => ({
                 ...n,
                 sources: [{ uri: 'https://coindesk.com', title: 'Coindesk Network' }]
@@ -227,10 +232,15 @@ Google Search verification confirms stable developmental backing for the ${ticke
     return `Neural node connected. StorkCrypto AI is fully operational. Market feed channels are locked and ready. What specific parameters or smart structures would you like to analyze next?`;
 };
 
-export const DEFAULT_AI_MODEL = "gemini-3.8-flash";
+export const DEFAULT_AI_MODEL = "gemini-4-hydrogen";
 
 export const resolveModelName = (name?: string): string => {
-    if (!name || name === "gemini-3-flash-preview" || name === "gemini-3-flash" || name === "gemini-3.5-flash" || name.includes("minimax")) {
+    if (
+        !name ||
+        name.startsWith("gemini-3") ||
+        name.startsWith("gemini-2") ||
+        name.includes("minimax")
+    ) {
         return DEFAULT_AI_MODEL;
     }
     return name;
@@ -244,12 +254,21 @@ const aiResponseCache = new Map<string, CacheEntry>();
 let lastCallTimestamp = 0;
 const MIN_CALL_INTERVAL_MS = 250; // Rate limit protection against burst spam
 
-export const safeGenerate = async (prompt: string, config: any = {}, maxRetries = 3, modelName: string = "gemini-3.5-flash", history: any[] = []): Promise<any> => {
-    // 0. Cache & Rate-limit Check
+export const safeGenerate = async (
+    prompt: string,
+    config: any = {},
+    _maxRetries = 3,
+    modelName: string = DEFAULT_AI_MODEL,
+    history: any[] = [],
+    throwOnError: boolean = false
+): Promise<any> => {
+    // 0. Cache & Rate-limit Check (skip cache for interactive chat with throwOnError)
     const cacheKey = `${prompt}_${config.responseMimeType || 'text'}_${modelName}`;
-    const cached = aiResponseCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-        return cached.data;
+    if (!throwOnError) {
+        const cached = aiResponseCache.get(cacheKey);
+        if (cached && cached.expiresAt > Date.now()) {
+            return cached.data;
+        }
     }
 
     const now = Date.now();
@@ -269,8 +288,11 @@ export const safeGenerate = async (prompt: string, config: any = {}, maxRetries 
     };
 
     // 1. Primary path: Call secure server-side proxy route /api/chat
+    const abortController = new AbortController();
+    const timeoutId = setTimeout(() => abortController.abort(), 15000);
+
     try {
-        let messages = [];
+        const messages = [];
         if (config?.systemInstruction) {
             messages.push({ role: 'system', content: config.systemInstruction });
         }
@@ -284,58 +306,62 @@ export const safeGenerate = async (prompt: string, config: any = {}, maxRetries 
         
         messages.push({ role: 'user', content: prompt });
 
-        const abortController = new AbortController();
-        const timeoutId = setTimeout(() => abortController.abort(), 15000);
+        const response = await fetch('/api/chat', {
+            method: 'POST',
+            signal: abortController.signal,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                model: resolveModelName(modelName),
+                messages: messages,
+                temperature: config?.temperature || 0.7,
+                top_p: 0.95,
+                max_tokens: config?.maxOutputTokens || 2048,
+                stream: false
+            })
+        });
+        clearTimeout(timeoutId);
 
-        try {
-            const response = await fetch('/api/chat', {
-                method: 'POST',
-                signal: abortController.signal,
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    model: resolveModelName(modelName),
-                    messages: messages,
-                    temperature: config?.temperature || 0.7,
-                    top_p: 0.95,
-                    max_tokens: config?.maxOutputTokens || 2048,
-                    stream: false
-                })
-            });
-            clearTimeout(timeoutId);
-
-            if (response.ok) {
-                const data = await response.json();
-                let resultText = data.choices?.[0]?.message?.content || "NO_DATA_PACKET";
-                const reasoning = data.choices?.[0]?.message?.reasoning_content;
-                if (reasoning) {
-                    resultText = `<thinking>\n${reasoning}\n</thinking>\n${resultText}`;
-                }
-                if (config.responseMimeType === 'application/json' && typeof resultText === 'string') {
-                    const parsed = parseCleanJSON(resultText);
-                    if (parsed !== null) return setCache(parsed);
-                }
-                return setCache(resultText);
-            } else {
-                console.warn(`[AI] /api/chat responded with status HTTP ${response.status}`);
+        if (response.ok) {
+            const data = await response.json();
+            let resultText = data.choices?.[0]?.message?.content || "NO_DATA_PACKET";
+            const reasoning = data.choices?.[0]?.message?.reasoning_content;
+            if (reasoning) {
+                resultText = `<thinking>\n${reasoning}\n</thinking>\n${resultText}`;
             }
-        } catch (fetchErr: any) {
-            clearTimeout(timeoutId);
-            console.warn("[AI] /api/chat fetch aborted or network error:", fetchErr?.message || fetchErr);
+            if (config.responseMimeType === 'application/json' && typeof resultText === 'string') {
+                const parsed = parseCleanJSON(resultText);
+                if (parsed !== null) return setCache(parsed);
+            }
+            return setCache(resultText);
+        } else {
+            const errPayload = await response.json().catch(() => ({}));
+            const errCode = errPayload?.error || `HTTP_${response.status}`;
+            console.warn(`[AI] /api/chat responded with status HTTP ${response.status} (${errCode})`);
+            if (throwOnError) {
+                throw new Error(`${response.status} ${errCode}`);
+            }
         }
-    } catch (e) {
-        console.warn("[AI] Server-side AI call failed. Engaging local deterministic AI engine.");
+    } catch (fetchErr: any) {
+        clearTimeout(timeoutId);
+        console.warn("[AI] /api/chat fetch aborted or error:", fetchErr?.message || fetchErr);
+        if (throwOnError) {
+            throw fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr));
+        }
     }
 
-    // 2. Safe fallback: Engaging local deterministic AI output
+    // 2. Safe deterministic fallback only for non-chat background widgets
     return localDeterministicAI(prompt, config);
 };
 
 export const getLanguageInstruction = (lang: string) => {
-    const base = "You are StorkCrypto AI. Analyze strictly.";
-    if (lang === 'ua') return `${base} Output Ukrainian text. Use real-time Google Search context.`;
-    return `${base} Output English. Use real-time Google Search context.`;
+    const norm = normalizeLang(lang);
+    const base = "You are StorkCrypto AI. Analyze strictly and concisely.";
+    if (norm === 'uk') return `${base} Output Ukrainian text.`;
+    if (norm === 'ru') return `${base} Output Russian text (lang:ru).`;
+    if (norm === 'pl') return `${base} Output Polish text.`;
+    return `${base} Output English text.`;
 };
 
 export const generateTradingSignals = async (settings: any, metrics: AssetMetrics[], marketRegime: string = 'UNKNOWN'): Promise<AgentAnalysis> => {
@@ -599,8 +625,35 @@ const MOCK_NEWS: Record<string, NewsArticle[]> = {
             time: "4 godz. temu",
             tags: ["OBLIGACJE", "MAKRO", "DLUG", "TECH"]
         }
+    ],
+    ru: [
+        {
+            headline: "ФРС США сигнализирует о стабилизации ключевой ставки: криптовалюты удерживают поддержку",
+            summary: "Последние протоколы ФРС указывают на замедление базовой инфляции, что поддерживает интерес институциональных инвесторов к Bitcoin и технологическому сектору.",
+            sentimentMock: "POS",
+            impact: "HIGH",
+            time: "25 мин назад",
+            tags: ["МАКРО", "ФРС", "BTC", "DXY"]
+        },
+        {
+            headline: "Консолидация Bitcoin указывает на подготовку импульсного прорыва",
+            summary: "Ончейн-метрики фиксируют устойчивое накопление крупными кошельками в диапазоне $68,000 после снятия локальной ликвидности.",
+            sentimentMock: "POS",
+            impact: "HIGH",
+            time: "48 мин назад",
+            tags: ["BTC", "НАКОПЛЕНИЕ", "SMC"]
+        },
+        {
+            headline: "Экосистема TON обновляет рекорды TVL на фоне роста Telegram Mini Apps",
+            summary: "Приток капитала в протоколы ликвидного стейкинга и нативные платежные шлюзы укрепляет позиции сети TON среди L1-решений.",
+            sentimentMock: "POS",
+            impact: "MED",
+            time: "2 ч назад",
+            tags: ["TON", "DEFI", "TELEGRAM"]
+        }
     ]
 };
+MOCK_NEWS.uk = MOCK_NEWS.ua;
 
 export const getLatestCryptoNews = async (language: string = 'en'): Promise<NewsArticle[]> => {
     try {
@@ -632,7 +685,7 @@ export const getLatestCryptoNews = async (language: string = 'en'): Promise<News
         console.error("Failed to fetch fresh news from AI, resolving defaults", e);
     }
     
-    const key = (language === 'ua' || language === 'pl') ? language : 'en';
+    const key = normalizeLang(language);
     return MOCK_NEWS[key] || MOCK_NEWS['en'];
 };
 
@@ -646,19 +699,26 @@ export const getAIAgentAnalysis = async (agentType: 'SNIPER' | 'WHALE' | 'GUARDI
     return await safeGenerate(prompt, { tools: [{ googleSearch: {} }] }) || "Analysis unavailable.";
 };
 
-export const createChatSession = (systemContext: string, language: string, marketRegime: string = 'UNKNOWN') => {
-    let history: any[] = [];
+export const createChatSession = (systemContext: string, _language: string, marketRegime: string = 'UNKNOWN') => {
+    const history: any[] = [];
     const fullContext = `${systemContext}\n\nCurrent Market Regime: ${marketRegime}`;
     return {
         sendMessage: async (msg: { message: string }) => {
-            const text = await safeGenerate(msg.message, { tools: [{ googleSearch: {} }], systemInstruction: fullContext }, 2, DEFAULT_AI_MODEL, history);
-            if (text) {
-                history.push({ role: 'user', text: msg.message }, { role: 'model', text: text });
+            const text = await safeGenerate(
+                msg.message,
+                { tools: [{ googleSearch: {} }], systemInstruction: fullContext },
+                1,
+                DEFAULT_AI_MODEL,
+                history,
+                true
+            );
+            if (text && text !== 'NO_DATA_PACKET') {
+                history.push({ role: 'user', text: msg.message }, { role: 'model', text });
                 return { text };
             }
-            return { text: "Connection Lost" };
+            throw new Error('503 AI_UNAVAILABLE');
         }
-    } as any;
+    };
 };
 
 export const stopAudio = (): void => {
@@ -769,7 +829,9 @@ export const auditContract = async (addressOrCode: string, lang: string): Promis
  * Generate AI User Avatar using Gemini 2.5 Flash Image
  */
 export const generateUserAvatar = async (): Promise<string | null> => {
-    // Using Dicebear for completely free, deterministic, cyberpunk-ish avatars without API keys
-    const seed = Math.random().toString(36).substring(7);
-    return `https://api.dicebear.com/7.x/bottts/svg?seed=${seed}&colors=cyan,purple,black`;
+    const palette = ['#00F0FF', '#00FF9D', '#BD00FF', '#FBBF24'];
+    const accent = palette[Math.floor(Math.random() * palette.length)];
+    const tag = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="20" fill="#050b14"/><rect x="4" y="4" width="88" height="88" rx="16" fill="none" stroke="${accent}" stroke-width="2" stroke-opacity="0.55"/><circle cx="48" cy="40" r="18" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2"/><path d="M24 80c3-14 14-21 24-21s21 7 24 21" fill="none" stroke="${accent}" stroke-width="2.5" stroke-linecap="round"/><text x="48" y="44" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="11" font-weight="bold">${tag}</text></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };

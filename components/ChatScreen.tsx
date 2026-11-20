@@ -3,7 +3,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { type ChatMessage } from '../types';
 import { BotIcon, SendIcon, ShieldIcon, PieChartIcon, ActivityIcon } from './icons';
 import { createChatSession, auditContract, getLatestCryptoNews } from '../services/geminiService';
-import { type Chat } from '@google/genai';
 import { useStore } from '../store';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -12,7 +11,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isAuditMode, setIsAuditMode] = useState(false);
-    const chatSession = useRef<Chat | null>(null);
+    const chatSession = useRef<ReturnType<typeof createChatSession> | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const abortRef = useRef<AbortController | null>(null);
 
@@ -56,7 +55,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             const systemPrompt = `
             ROLE: StorkCrypto AI (Elite Cyberpunk Analyst). 
             MODE: ${isAuditMode ? 'SECURITY_AUDIT (Smart Contract Analyzer)' : 'STRATEGIC_ADVISOR'}. 
-            LANGUAGE: ${settings.language === 'ua' ? 'Ukrainian' : settings.language === 'pl' ? 'Polish' : 'English'}.
+            LANGUAGE: ${(settings.language === 'uk' || (settings.language as string) === 'ua') ? 'Ukrainian' : settings.language === 'pl' ? 'Polish' : settings.language === 'ru' ? 'Russian' : 'English'}.
             
             CONTEXT: ${userContext}
 
@@ -105,11 +104,12 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             setLastFailedText(text);
             const errStr = String(error?.message || error || '');
             const is503 = errStr.includes('503') || errStr.includes('AI_UNAVAILABLE') || errStr.includes('502');
+            const isUa = settings.language === 'uk' || (settings.language as string) === 'ua';
             const errNotice = is503
-                ? (settings.language === 'ua'
+                ? (isUa
                     ? "⚠️ [ШЛЮЗ ШІ OFFLINE — 502/503]: Нейромережевий провайдер тимчасово недоступний або проходить калібрування. Спробуйте повторити запит."
                     : "⚠️ [AI GATEWAY OFFLINE — 502/503]: Neural upstream provider is currently unavailable. Please retry shortly.")
-                : (settings.language === 'ua'
+                : (isUa
                     ? "⚠️ [ТАЙМАУТ ШЛЮЗУ — 504]: Запит перервано через затримку з'єднання. Спробуйте ще раз."
                     : "⚠️ [GATEWAY TIMEOUT — 504]: Request timed out. Please retry.");
             addChatMessage({ role: 'model', text: errNotice });
@@ -202,7 +202,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                             className="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center gap-2 hover:bg-amber-500/20 transition-all active:scale-95 shadow-lg"
                         >
                             <span>↻</span>
-                            <span>{settings.language === 'ua' ? 'Повторити спробу' : 'Retry Request'}</span>
+                            <span>{(settings.language === 'uk' || (settings.language as string) === 'ua') ? 'Повторити спробу' : 'Retry Request'}</span>
                         </button>
                     </div>
                 )}

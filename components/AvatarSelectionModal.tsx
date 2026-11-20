@@ -1,8 +1,9 @@
 
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { UserIcon, ShieldIcon, BotIcon, FileTextIcon, PlusIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
 import { generateUserAvatar } from '../services/geminiService';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface AvatarSelectionModalProps {
     onClose: () => void;
@@ -21,6 +22,15 @@ const PRESET_AVATARS = [
 const AvatarSelectionModal: React.FC<AvatarSelectionModalProps> = ({ onClose, onSelect }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [generating, setGenerating] = useState(false);
+    useScrollLock(true);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -62,12 +72,12 @@ const AvatarSelectionModal: React.FC<AvatarSelectionModalProps> = ({ onClose, on
     };
 
     return (
-        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}>
+        <div role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title" className="fixed inset-0 z-modal flex items-end sm:items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}>
             <div className="bg-brand-bg border border-brand-border rounded-[2rem] w-full max-w-sm overflow-hidden flex flex-col shadow-2xl animate-slide-up-mobile" onClick={e => e.stopPropagation()}>
                 
                 <div className="p-5 border-b border-white/10 bg-brand-card/50 flex justify-between items-center">
-                    <h2 className="font-orbitron font-bold text-white text-lg tracking-widest uppercase">Identity_Module</h2>
-                    <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-slate-400">✕</button>
+                    <h2 id="avatar-modal-title" className="font-orbitron font-bold text-white text-lg tracking-widest uppercase">Identity_Module</h2>
+                    <button onClick={onClose} aria-label="Закрити вибір аватара" className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-slate-400 hover:text-white">✕</button>
                 </div>
 
                 <div className="p-6 space-y-6">

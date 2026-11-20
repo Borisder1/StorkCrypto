@@ -29,7 +29,7 @@ const OfflineIndicator: React.FC = () => {
 
     if (isOffline) {
         return (
-            <div className="fixed bottom-20 left-4 right-4 z-[100] animate-fade-in-up">
+            <div role="alert" aria-live="assertive" className="fixed bottom-20 left-4 right-4 z-toast animate-fade-in-up">
                 <div className="bg-red-900/90 backdrop-blur-md border border-red-500 rounded-xl p-3 flex items-center justify-between shadow-lg">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-red-500/20 rounded-full flex items-center justify-center animate-pulse">
@@ -47,7 +47,7 @@ const OfflineIndicator: React.FC = () => {
 
     if (showRestored) {
         return (
-            <div className="fixed bottom-20 left-4 right-4 z-[100] animate-fade-in-up">
+            <div role="status" aria-live="polite" className="fixed bottom-20 left-4 right-4 z-toast animate-fade-in-up">
                 <div className="bg-green-900/90 backdrop-blur-md border border-green-500 rounded-xl p-3 flex items-center justify-between shadow-lg">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-green-500/20 rounded-full flex items-center justify-center">

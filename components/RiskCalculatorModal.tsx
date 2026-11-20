@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { getTranslation } from '../utils/translations';
 import { triggerHaptic } from '../utils/haptics';
 import { calculateKellyCriterion } from '../services/quantService';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface RiskCalculatorModalProps {
     onClose: () => void;
@@ -13,6 +14,7 @@ interface RiskCalculatorModalProps {
 const RiskCalculatorModal: React.FC<RiskCalculatorModalProps> = ({ onClose }) => {
     const { settings, assets } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
+    useScrollLock(true);
 
     // Form State
     const [portfolioSize, setPortfolioSize] = useState<string>('');
@@ -28,9 +30,12 @@ const RiskCalculatorModal: React.FC<RiskCalculatorModalProps> = ({ onClose }) =>
     const [calculatingKelly, setCalculatingKelly] = useState(false);
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = 'unset'; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     useEffect(() => {
         const total = assets.reduce((acc, a) => acc + a.value, 0);
@@ -76,17 +81,17 @@ const RiskCalculatorModal: React.FC<RiskCalculatorModalProps> = ({ onClose }) =>
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
+        <div role="dialog" aria-modal="true" aria-labelledby="risk-calc-title" className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}></div>
-            <div className="relative z-10 w-full max-w-sm bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] animate-zoom-in my-auto">
+            <div className="relative z-elevated w-full max-w-sm bg-brand-bg border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.15)] flex flex-col max-h-[90vh] sm:max-h-[85vh] animate-zoom-in my-auto">
                 <div className="p-5 border-b border-brand-border bg-brand-card flex justify-between items-center shrink-0">
                     <div className="flex items-center gap-3">
                          <div className="w-10 h-10 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center">
                             <ShieldIcon className="w-5 h-5 text-brand-cyan" />
                          </div>
-                         <h2 className="font-orbitron font-bold text-lg text-white">RISK_ADVISOR</h2>
+                         <h2 id="risk-calc-title" className="font-orbitron font-bold text-lg text-white">RISK_ADVISOR</h2>
                     </div>
-                    <button onClick={onClose} className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
+                    <button onClick={onClose} aria-label="Закрити калькулятор ризиків" className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">✕</button>
                 </div>
 
                 <div className="p-5 flex-1 overflow-y-auto custom-scrollbar overscroll-contain">

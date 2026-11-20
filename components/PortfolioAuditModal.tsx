@@ -4,11 +4,21 @@ import { useStore } from '../store';
 import { BotIcon, ShieldIcon, ActivityIcon, ZapIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
 import { runDeepPortfolioAudit } from '../services/geminiService';
+import { useScrollLock } from '../utils/useScrollLock';
 
 const PortfolioAuditModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { assets = [], userStats } = useStore();
     const [loading, setLoading] = useState(true);
     const [report, setReport] = useState<any>(null);
+    useScrollLock(true);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     useEffect(() => {
         const runAudit = async () => {
@@ -27,14 +37,14 @@ const PortfolioAuditModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     }, [assets, userStats?.level]);
 
     return (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-black/95 backdrop-blur-xl" onClick={(e) => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-labelledby="portfolio-audit-title" className="fixed inset-0 z-modal flex items-center justify-center p-6 bg-black/95 backdrop-blur-xl" onClick={(e) => e.stopPropagation()}>
             <div className="bg-brand-bg border border-brand-cyan/30 rounded-[2.5rem] w-full max-w-sm overflow-hidden flex flex-col shadow-[0_0_60px_rgba(0,217,255,0.2)]">
                 <div className="p-6 border-b border-white/5 bg-brand-card/50 flex justify-between items-center">
                     <div className="flex items-center gap-3">
                         <BotIcon className="w-6 h-6 text-brand-cyan animate-pulse" />
-                        <h2 className="font-orbitron font-black text-lg text-white uppercase tracking-widest">NEURAL_AUDIT</h2>
+                        <h2 id="portfolio-audit-title" className="font-orbitron font-black text-lg text-white uppercase tracking-widest">NEURAL_AUDIT</h2>
                     </div>
-                    <button onClick={onClose} className="text-slate-500">✕</button>
+                    <button onClick={onClose} aria-label="Закрити аудит портфеля" className="text-slate-400 hover:text-white">✕</button>
                 </div>
 
                 <div className="p-8 flex-1 overflow-y-auto custom-scrollbar min-h-[400px]">

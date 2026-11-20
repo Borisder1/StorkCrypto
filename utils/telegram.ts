@@ -43,6 +43,68 @@ export const getTelegramUser = (): TelegramUser | null => {
     return null;
 };
 
+const GENERIC_PLACEHOLDER_NAMES = new Set([
+    'GUEST',
+    'PILOT',
+    'OPERATOR',
+    'GUEST_PILOT',
+    'WEB_PILOT',
+    'TG_PILOT',
+    'INIT'
+]);
+
+export const resolveTelegramAvatarUrl = (
+    savedAvatarUrl?: string | null,
+    fallbackUsername?: string | null
+): string | null => {
+    const tgUser = getTelegramUser();
+    if (tgUser?.photo_url && typeof tgUser.photo_url === 'string' && tgUser.photo_url.trim().length > 0) {
+        return tgUser.photo_url.trim();
+    }
+    if (savedAvatarUrl && typeof savedAvatarUrl === 'string' && savedAvatarUrl.trim().length > 0) {
+        return savedAvatarUrl.trim();
+    }
+    if (typeof window !== 'undefined') {
+        try {
+            const localSaved = localStorage.getItem('stork_user_avatar');
+            if (localSaved && localSaved.trim().length > 0) {
+                return localSaved.trim();
+            }
+        } catch {}
+    }
+    const rawUsername = (tgUser?.username || fallbackUsername || '').replace(/^@/, '').trim();
+    if (rawUsername && !GENERIC_PLACEHOLDER_NAMES.has(rawUsername.toUpperCase()) && /^[a-zA-Z0-9_]{4,32}$/.test(rawUsername)) {
+        return `https://t.me/i/userpic/320/${rawUsername}.jpg`;
+    }
+    return null;
+};
+
+export const resolveTelegramDisplayName = (
+    userStats?: { firstName?: string; username?: string },
+    defaultLabel = 'PILOT'
+): { displayName: string; handle: string | null; isTelegramLinked: boolean } => {
+    const tgUser = getTelegramUser();
+    if (tgUser) {
+        const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
+        const handle = tgUser.username ? `@${tgUser.username.replace(/^@/, '')}` : null;
+        return {
+            displayName: fullName || tgUser.username || defaultLabel,
+            handle,
+            isTelegramLinked: true
+        };
+    }
+    const statFirst = (userStats?.firstName || '').trim();
+    const statUser = (userStats?.username || '').replace(/^@/, '').trim();
+    const hasCustomFirst = statFirst.length > 0 && !GENERIC_PLACEHOLDER_NAMES.has(statFirst.toUpperCase());
+    const hasCustomUser = statUser.length > 0 && !GENERIC_PLACEHOLDER_NAMES.has(statUser.toUpperCase());
+
+    return {
+        displayName: hasCustomFirst ? statFirst : (hasCustomUser ? statUser : defaultLabel),
+        handle: hasCustomUser ? `@${statUser}` : null,
+        isTelegramLinked: false
+    };
+};
+
 export const tgCloudStorage = {
     setItem: (key: string, value: string): Promise<boolean> => {
         return new Promise((resolve) => {

@@ -1,27 +1,28 @@
-
 <!DOCTYPE html>
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#020617">
-    <meta name="description" content="StorkCrypto: Преміальний AI-керований Нейронний Крипто-Термінал з торговими сигналами в реальному часі, аналізом ончейн-метрик та аудитом портфеля.">
+    <meta name="description" content="A futuristic crypto portfolio tracker and AI-powered news aggregator and chatbot, designed for Telegram Web Apps. Get real-time portfolio insights, up-to-the-minute news, and tactical signals.">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    
+    <meta name="apple-mobile-web-app-title" content="StorkCrypto">
+
+    <link rel="apple-touch-icon" href="/icon-180.png">
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+
     <!-- Open Graph / Social Media Meta Tags -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="StorkCrypto — Нейронний Крипто-Термінал">
-    <meta property="og:description" content="AI-керований торговий термінал з аналітикою в реальному часі, ончейн-сигналами та аудитом портфеля.">
-    <meta property="og:image" content="/logo.jpg">
+    <meta property="og:title" content="StorkCrypto">
+    <meta property="og:description" content="A futuristic crypto portfolio tracker and AI-powered news aggregator and chatbot, designed for Telegram Web Apps.">
+    <meta property="og:image" content="/pwa-512x512.png">
     <meta property="twitter:card" content="summary_large_image">
-    <meta property="twitter:title" content="StorkCrypto — Нейронний Крипто-Термінал">
-    <meta property="twitter:description" content="AI-керований торговий термінал з аналітикою в реальному часі, ончейн-сигналами та аудитом портфеля.">
-    <meta property="twitter:image" content="/logo.jpg">
+    <meta property="twitter:title" content="StorkCrypto">
+    <meta property="twitter:description" content="A futuristic crypto portfolio tracker and AI-powered news aggregator and chatbot, designed for Telegram Web Apps.">
+    <meta property="twitter:image" content="/pwa-512x512.png">
 
-    <link rel="manifest" href="/manifest.json">
-    
-    <!-- Schema.org Structured Data -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -37,25 +38,14 @@
       }
     }
     </script>
-    
-    <title>StorkCrypto — Neural Crypto Terminal</title>
+
+    <title>StorkCrypto</title>
     <script>
       window.process = window.process || { env: { NODE_ENV: 'production' } };
-      window.global = window; 
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function(regs) {
-          for (var r of regs) { r.unregister(); }
-        });
-      }
-      if ('caches' in window) {
-        caches.keys().then(function(keys) {
-          for (var k of keys) { caches.delete(k); }
-        });
-      }
+      window.global = window;
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Fonts: Orbitron (Headers), JetBrains Mono (Data/Body) -->
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap&subset=latin,cyrillic" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 </head>

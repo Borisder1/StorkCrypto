@@ -2,13 +2,40 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useStore } from '../store';
 import { triggerHaptic } from '../utils/haptics';
-import { BotIcon, ActivityIcon, WalletIcon, SettingsIcon, ZapIcon, SparklesIcon } from './icons';
+import { ActivityIcon, ZapIcon, SparklesIcon } from './icons';
+import { closeAllHelpModals } from './HelpIndicator';
+import { useScrollLock } from '../utils/useScrollLock';
 
 export const OnboardingTour: React.FC = () => {
     const { settings, updateSettings, addXp, showToast } = useStore();
     const [step, setStep] = useState(0);
 
+    const rawLang = settings?.language || 'uk';
+    const lang = (rawLang as string) === 'ua' ? 'uk' : rawLang;
+
+    useScrollLock(!settings.onboardingComplete);
+
+    const finishTour = () => {
+        triggerHaptic('success');
+        addXp(50);
+        const toastMsg = lang === 'uk'
+            ? '🎉 Вітаємо на борту! +50 XP нараховано'
+            : lang === 'ru'
+            ? '🎉 Добро пожаловать! +50 XP начислено'
+            : lang === 'pl'
+            ? '🎉 Witamy na pokładzie! +50 XP przyznane'
+            : '🎉 Welcome aboard! +50 XP unlocked';
+        showToast(toastMsg);
+        updateSettings({ onboardingComplete: true });
+        try {
+            localStorage.setItem('stork_onboarding_completed_v1', 'true');
+        } catch (_) {}
+    };
+
     useEffect(() => {
+        if (!settings.onboardingComplete) {
+            closeAllHelpModals();
+        }
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && !settings.onboardingComplete) {
                 finishTour();
@@ -16,20 +43,18 @@ export const OnboardingTour: React.FC = () => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [settings.onboardingComplete]);
+    }, [settings.onboardingComplete, lang]);
 
     if (settings.onboardingComplete) return null;
 
-    const lang = settings?.language || 'ua';
-
-    const tourSteps = lang === 'ua' ? [
+    const tourSteps = lang === 'uk' ? [
         {
-            title: "AI Ринкові Сигнали 🧠",
+            title: "AI Ринкова Аналітика 🧠",
             icon: <ActivityIcon className="w-8 h-8 text-brand-green" />,
-            desc: "Цілодобовий нейронний моніторинг ринку, аналіз рівнів входу, цілей та управління ризиками в реальному часі."
+            desc: "Аналітика ринку 24/7 для навчання та практики демо-стратегій. Без гарантованого результату та без брокерського виконання."
         },
         {
-            title: "Whale Radar & Аналітика 🐋",
+            title: "Whale Radar & Теплові Карти 🐋",
             icon: <ZapIcon className="w-8 h-8 text-brand-cyan" />,
             desc: "Відстеження великих транзакцій китів, теплові карти ліквідацій та індекс настроїв ринку Fear & Greed."
         },
@@ -38,11 +63,43 @@ export const OnboardingTour: React.FC = () => {
             icon: <SparklesIcon className="w-8 h-8 text-purple-400" />,
             desc: "13 практичних уроків, 15с тактичні дріли та щоденні квести. Отримайте свої перші +50 XP прямо зараз!"
         }
+    ] : lang === 'ru' ? [
+        {
+            title: "AI Рыночная Аналитика 🧠",
+            icon: <ActivityIcon className="w-8 h-8 text-brand-green" />,
+            desc: "Аналитика рынка 24/7 для обучения и практики демо-стратегий. Без гарантированного результата и без брокерского исполнения."
+        },
+        {
+            title: "Whale Radar и Аналитика 🐋",
+            icon: <ZapIcon className="w-8 h-8 text-brand-cyan" />,
+            desc: "Отслеживание крупных транзакций китов, карты ликвидаций и индекс настроений Fear & Greed."
+        },
+        {
+            title: "Крипто-Академия и Квесты 🎓",
+            icon: <SparklesIcon className="w-8 h-8 text-purple-400" />,
+            desc: "13 практических уроков, 15с тактические дриллы и ежедневные квесты. Получите свои первые +50 XP прямо сейчас!"
+        }
+    ] : lang === 'pl' ? [
+        {
+            title: "Analityka Rynkowa AI 🧠",
+            icon: <ActivityIcon className="w-8 h-8 text-brand-green" />,
+            desc: "Analityka rynku 24/7 do edukacji i treningu strategii demo. Bez gwarancji wyników i bez realizacji maklerskiej."
+        },
+        {
+            title: "Whale Radar i Analityka 🐋",
+            icon: <ZapIcon className="w-8 h-8 text-brand-cyan" />,
+            desc: "Śledzenie dużych transakcji wielorybów, map likwidacji i indeksu Fear & Greed."
+        },
+        {
+            title: "Krypto-Akademia i Misje 🎓",
+            icon: <SparklesIcon className="w-8 h-8 text-purple-400" />,
+            desc: "13 praktycznych lekcji, szybkie quizy i codzienne misje. Odbierz swoje pierwsze +50 XP teraz!"
+        }
     ] : [
         {
-            title: "AI Market Signals 🧠",
+            title: "AI Market Analytics 🧠",
             icon: <ActivityIcon className="w-8 h-8 text-brand-green" />,
-            desc: "24/7 neural market surveillance with precise entry targets, stop-loss calculations, and real-time execution."
+            desc: "24/7 market analytics for education and demo strategy practice. No guaranteed results. No brokerage execution."
         },
         {
             title: "Whale Radar & Heatmaps 🐋",
@@ -67,15 +124,9 @@ export const OnboardingTour: React.FC = () => {
         }
     };
 
-    const finishTour = () => {
-        triggerHaptic('success');
-        addXp(50);
-        showToast(lang === 'ua' ? '🎉 Вітаємо на борту! +50 XP нараховано' : '🎉 Welcome aboard! +50 XP unlocked');
-        updateSettings({ onboardingComplete: true });
-        try {
-            localStorage.setItem('stork_onboarding_completed_v1', 'true');
-        } catch (_) {}
-    };
+    const skipLabel = lang === 'uk' ? 'Пропустити' : lang === 'ru' ? 'Пропустить' : lang === 'pl' ? 'Pomiń' : 'Skip';
+    const startLabel = lang === 'uk' ? 'Почати (+50 XP) 🎉' : lang === 'ru' ? 'Начать (+50 XP) 🎉' : lang === 'pl' ? 'Start (+50 XP) 🎉' : 'Start (+50 XP) 🎉';
+    const nextLabel = lang === 'uk' ? 'Далі →' : lang === 'ru' ? 'Далее →' : lang === 'pl' ? 'Dalej →' : 'Next →';
 
     return (
         <AnimatePresence>
@@ -83,9 +134,13 @@ export const OnboardingTour: React.FC = () => {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="onboarding-tour-title"
-                className="fixed inset-0 z-[250] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md"
+                data-modal-layer
+                className="fixed inset-0 z-modal flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md"
+                onClick={finishTour}
             >
                 <motion.div 
+                    data-modal-panel
+                    onClick={(e) => e.stopPropagation()}
                     initial={{ y: 50, opacity: 0, scale: 0.95 }}
                     animate={{ y: 0, opacity: 1, scale: 1 }}
                     exit={{ y: 50, opacity: 0, scale: 0.95 }}
@@ -121,17 +176,19 @@ export const OnboardingTour: React.FC = () => {
                     {/* Action Controls */}
                     <div className="flex items-center justify-between gap-3">
                         <button
+                            type="button"
                             onClick={finishTour}
-                            className="px-4 py-3 rounded-xl text-xs font-mono text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-white/20"
+                            className="min-h-[44px] px-4 py-3 rounded-xl text-xs font-mono text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-white/20"
                         >
-                            {lang === 'ua' ? 'Пропустити' : 'Skip'}
+                            {skipLabel}
                         </button>
 
                         <button
+                            type="button"
                             onClick={handleNext}
-                            className="flex-1 py-3 px-4 rounded-xl bg-brand-cyan text-black font-orbitron font-extrabold text-xs uppercase tracking-wider hover:bg-white transition-all shadow-[0_0_15px_rgba(0,240,255,0.3)] active:scale-95 focus:outline-none focus:ring-2 focus:ring-brand-cyan"
+                            className="min-h-[44px] flex-1 py-3 px-4 rounded-xl bg-brand-cyan text-black font-orbitron font-extrabold text-xs uppercase tracking-wider hover:bg-white transition-all shadow-[0_0_15px_rgba(0,240,255,0.3)] active:scale-95 focus:outline-none focus:ring-2 focus:ring-brand-cyan"
                         >
-                            {step === tourSteps.length - 1 ? (lang === 'ua' ? 'Почати (+50 XP) 🎉' : 'Start (+50 XP) 🎉') : (lang === 'ua' ? 'Далі →' : 'Next →')}
+                            {step === tourSteps.length - 1 ? startLabel : nextLabel}
                         </button>
                     </div>
                 </motion.div>
@@ -139,3 +196,4 @@ export const OnboardingTour: React.FC = () => {
         </AnimatePresence>
     );
 };
+

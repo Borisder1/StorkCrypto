@@ -4,15 +4,15 @@ import { useStore } from '../store';
 import { ShieldIcon, ActivityIcon, ArrowUpRightIcon, ArrowDownLeftIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
 import { getTranslation } from '../utils/translations';
+import { useScrollLock } from '../utils/useScrollLock';
 
 const WhaleHistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-    // ПАРТНЕР: Дефолтний пустий масив для whaleHistory
     const { whaleHistory = [], getWhaleStats, settings } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
     const stats = getWhaleStats ? getWhaleStats() : { buyVolume1h: 0, sellVolume1h: 0, netFlow1h: 0 };
+    useScrollLock(true);
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 onClose();
@@ -20,7 +20,6 @@ const WhaleHistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => { 
-            document.body.style.overflow = 'unset'; 
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [onClose]);
@@ -30,7 +29,7 @@ const WhaleHistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="whale-history-title"
-            className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/95 backdrop-blur-xl" 
+            className="fixed inset-0 z-modal flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/95 backdrop-blur-xl" 
             onClick={onClose}
         >
             <div className="bg-brand-bg border-t sm:border border-white/10 rounded-t-[3rem] sm:rounded-[3rem] w-full max-w-lg h-[90vh] overflow-hidden flex flex-col shadow-[0_0_80px_rgba(0,217,255,0.1)]" onClick={e => e.stopPropagation()}>

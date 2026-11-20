@@ -33,7 +33,9 @@ export interface OrderBookData {
 export const getOrderBook = async (ticker: string, limit: number = 20): Promise<OrderBookData | null> => {
     try {
         const symbol = `${ticker}USDT`;
-        const response = await fetch(`${getBinanceUrl()}/depth?symbol=${symbol}&limit=${limit}`);
+        const response = await fetch(`${getBinanceUrl()}/depth?symbol=${symbol}&limit=${limit}`, {
+            signal: AbortSignal.timeout(8000),
+        });
         if (response.ok) {
             const data = await response.json();
             return {
@@ -223,7 +225,9 @@ export const getCryptoPrices = async (ids?: string[] | boolean, forceRefresh?: b
     try {
         // 2. Спроба Binance (Найшвидший)
         const binanceSymbols = MASTER_ASSET_LIST.slice(0, 8).map(a => `"${a.ticker}USDT"`).join(',');
-        const bResp = await fetch(`${getBinanceUrl()}/ticker/24hr?symbols=[${binanceSymbols}]`).catch(() => null);
+        const bResp = await fetch(`${getBinanceUrl()}/ticker/24hr?symbols=[${binanceSymbols}]`, {
+            signal: AbortSignal.timeout(8000),
+        }).catch(() => null);
         
         if (bResp && bResp.ok) {
             const bData = await bResp.json();
@@ -242,7 +246,10 @@ export const getCryptoPrices = async (ids?: string[] | boolean, forceRefresh?: b
         }
 
         // 3. Спроба Coincap (Fallback для всіх інших монет)
-        const cResp = await fetch(`${COINCAP_API_URL}/assets?limit=100`, { headers: getCoinCapHeaders() }).catch(() => null);
+        const cResp = await fetch(`${COINCAP_API_URL}/assets?limit=100`, {
+            headers: getCoinCapHeaders(),
+            signal: AbortSignal.timeout(8000),
+        }).catch(() => null);
         if (cResp && cResp.ok) {
             const cData = await cResp.json();
             cData.data.forEach((coin: any) => {
@@ -264,53 +271,13 @@ export const getCryptoPrices = async (ids?: string[] | boolean, forceRefresh?: b
         console.warn("[Stork Price Engine] Network Failure. Using static fallbacks.", e);
     }
 
-    // 4. Гарантоване пост-наповнення (Post-fill) на випадок відсутності монет у API
-    const baselinePrices: Record<string, { usd: number, change: number }> = {
-        BTC: { usd: 67350, change: 1.2 },
-        ETH: { usd: 3480, change: 0.8 },
-        SOL: { usd: 145, change: -2.3 },
-        BNB: { usd: 580, change: 0.4 },
-        XRP: { usd: 0.52, change: -0.1 },
-        ADA: { usd: 0.45, change: -1.2 },
-        AVAX: { usd: 35, change: 3.4 },
-        DOT: { usd: 6.2, change: -0.7 },
-        TON: { usd: 7.15, change: 4.8 },
-        NOT: { usd: 0.0125, change: 6.4 },
-        DOGS: { usd: 0.00068, change: 11.2 },
-        INJ: { usd: 24.50, change: 3.8 },
-        TAO: { usd: 320.00, change: 7.4 },
-        RENDER: { usd: 6.15, change: 4.2 },
-        FET: { usd: 1.65, change: 5.2 },
-        TIA: { usd: 5.80, change: -1.1 },
-        SEI: { usd: 0.38, change: 2.9 },
-        STX: { usd: 1.72, change: 0.6 },
-        ONDO: { usd: 0.88, change: 5.1 },
-        PENDLE: { usd: 4.10, change: 8.3 },
-        JUP: { usd: 0.82, change: 3.1 },
-        ENA: { usd: 0.55, change: -2.0 },
-        PEPE: { usd: 0.000012, change: 8.5 },
-        DOGE: { usd: 0.14, change: 2.1 },
-        SHIB: { usd: 0.000021, change: 1.1 },
-        WIF: { usd: 2.85, change: -3.6 },
-        BONK: { usd: 0.000024, change: 4.8 },
-        FLOKI: { usd: 0.00018, change: 3.9 },
-        NEAR: { usd: 5.9, change: -1.9 },
-        LINK: { usd: 15.2, change: 0.5 },
-        SUI: { usd: 1.15, change: 2.7 },
-        APT: { usd: 8.4, change: -1.4 },
-        ARB: { usd: 0.95, change: -2.2 },
-        OP: { usd: 1.85, change: -0.8 },
-        KAS: { usd: 0.16, change: 1.9 }
-    };
-
+    // 4. Deterministic fallback post-fill using shared BASELINE_PRICES (no random jitter)
     MASTER_ASSET_LIST.forEach((asset) => {
         if (!priceMap[asset.id] || priceMap[asset.id].usd === 0 || isNaN(priceMap[asset.id].usd)) {
-            const baseline = baselinePrices[asset.ticker] || { usd: 1.0, change: 0.0 };
-            const randomPerturbation = 1 + (Math.random() * 0.03 - 0.015); // +/- 1.5%
-            const randomChangeOffset = (Math.random() * 2 - 1);
+            const baseline = BASELINE_PRICES[asset.ticker] || { usd: 1.0, change: 0.0 };
             priceMap[asset.id] = {
-                usd: baseline.usd * randomPerturbation,
-                usd_24h_change: baseline.change + randomChangeOffset,
+                usd: baseline.usd,
+                usd_24h_change: baseline.change,
                 lastUpdate: now,
                 source: 'CACHE'
             };
@@ -331,7 +298,7 @@ export const getFearGreedIndex = async () => {
     }
 
     try {
-        const res = await fetch(FEAR_GREED_API_URL).catch(() => null);
+        const res = await fetch(FEAR_GREED_API_URL, { signal: AbortSignal.timeout(8000) }).catch(() => null);
         if (!res || !res.ok) throw new Error("API Failed");
         const json = await res.json();
         const data = json.data[0];
@@ -356,7 +323,9 @@ export const getOHLCData = async (id: string, timeframe: string = '1'): Promise<
     
     try {
         let symbol = `${ticker}USDT`;
-        const response = await fetch(`${getBinanceUrl()}/klines?symbol=${symbol}&interval=1h&limit=50`).catch(() => null);
+        const response = await fetch(`${getBinanceUrl()}/klines?symbol=${symbol}&interval=1h&limit=50`, {
+            signal: AbortSignal.timeout(8000),
+        }).catch(() => null);
         if (response && response.ok) {
             const raw = await response.json();
             return raw.map((d: any) => ({ 
@@ -368,12 +337,9 @@ export const getOHLCData = async (id: string, timeframe: string = '1'): Promise<
                 volume: parseFloat(d[5]) 
             }));
         }
-        throw new Error();
+        return [];
     } catch (e) {
-        return Array.from({length: 20}).map((_, i) => ({ 
-            time: Date.now() - (20 - i) * 3600000, 
-            open: 100 + i, high: 105 + i, low: 95 + i, close: 102 + i, volume: 1000 
-        }));
+        return [];
     }
 };
 

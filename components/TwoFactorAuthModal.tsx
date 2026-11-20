@@ -37,7 +37,7 @@ const TwoFactorAuthModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="two-factor-title"
-            className="fixed inset-0 z-[150] bg-brand-bg/95 backdrop-blur-3xl flex flex-col animate-fade-in"
+            className="fixed inset-0 z-modal bg-brand-bg/95 backdrop-blur-3xl flex flex-col animate-fade-in"
         >
             <div className="safe-area-pt px-6 py-5 flex items-center justify-between border-b border-white/10">
                 <button 

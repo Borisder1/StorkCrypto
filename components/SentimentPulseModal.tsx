@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { useStore } from '../store';
 import { BrainIcon, SparklesIcon, TelegramIcon, ActivityIcon, BellIcon, ChevronRightIcon, TrendingUpIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
 import { getTranslation } from '../utils/translations';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface SentimentPulseModalProps {
     onClose: () => void;
@@ -12,6 +13,15 @@ interface SentimentPulseModalProps {
 export const SentimentPulseModal: React.FC<SentimentPulseModalProps> = ({ onClose }) => {
     const { settings, showToast, grantXp } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
+    useScrollLock(true);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const [selectedTimeframe, setSelectedTimeframe] = useState<'1H' | '24H' | '7D'>('24H');
     const [overallScore, setOverallScore] = useState<number>(76); // 0 - 100
@@ -39,18 +49,22 @@ export const SentimentPulseModal: React.FC<SentimentPulseModalProps> = ({ onClos
 
     return (
         <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sentiment-modal-title"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 overflow-y-auto"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
 
-            <div className="relative z-10 w-full max-w-xl bg-brand-bg border border-brand-cyan/40 rounded-[2.5rem] overflow-hidden shadow-[0_0_60px_rgba(0,217,255,0.25)] my-auto max-h-[92vh] flex flex-col">
+            <div className="relative z-elevated w-full max-w-xl bg-brand-bg border border-brand-cyan/40 rounded-[2.5rem] overflow-hidden shadow-[0_0_60px_rgba(0,217,255,0.25)] my-auto max-h-[92vh] flex flex-col">
                 {/* Header */}
                 <div className="p-6 bg-gradient-to-b from-brand-cyan/20 via-brand-card to-brand-bg border-b border-white/10 relative shrink-0">
                     <button 
                         onClick={onClose}
+                        aria-label="Закрити індикатор настроїв"
                         className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-slate-400 hover:text-white"
                     >
                         ✕
@@ -61,7 +75,7 @@ export const SentimentPulseModal: React.FC<SentimentPulseModalProps> = ({ onClos
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-cyan/20 border border-brand-cyan/30 text-brand-cyan text-[10px] font-orbitron font-black uppercase mb-2">
                         <SparklesIcon className="w-3 h-3" /> {t('sentiment.badge')}
                     </div>
-                    <h2 className="font-orbitron font-black text-xl text-white">{t('sentiment.title')}</h2>
+                    <h2 id="sentiment-modal-title" className="font-orbitron font-black text-xl text-white">{t('sentiment.title')}</h2>
                     <p className="text-slate-400 text-xs font-space-mono">{t('sentiment.subtitle')}</p>
                 </div>
 

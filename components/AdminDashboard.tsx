@@ -7,6 +7,7 @@ import { triggerHaptic } from '../utils/haptics';
 import { supabase } from '../services/supabaseClient';
 import { AirdropTask, BannerConfig } from '../types';
 import { getTranslation } from '../utils/translations';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface AdminDashboardProps {
     onClose: () => void;
@@ -21,10 +22,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
     } = useStore();
     
     const t = (key: string) => getTranslation(settings.language, key);
+    useScrollLock(true);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     if (!userStats.serverVerifiedAdmin || userStats.role !== 'ADMIN') {
         return (
-            <div className="fixed inset-0 z-[150] bg-black/90 backdrop-blur-xl flex items-center justify-center p-6">
+            <div role="dialog" aria-modal="true" aria-label="Access Denied" className="fixed inset-0 z-modal bg-black/90 backdrop-blur-xl flex items-center justify-center p-6">
                 <div className="bg-brand-card/90 border border-brand-danger/40 p-6 rounded-2xl max-w-sm w-full text-center space-y-4">
                     <ShieldIcon className="w-12 h-12 text-brand-danger mx-auto" />
                     <h3 className="font-orbitron font-bold text-white text-base uppercase">Access Denied</h3>
@@ -140,16 +150,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
 
     return (
         <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('admin.title')}
             initial={{ opacity: 0, y: '100%' }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[300] bg-[#0a0a0a] font-mono flex flex-col text-white overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-[#0a0a0a] font-mono flex flex-col text-white overflow-hidden h-[100dvh] w-full"
         >
             {/* Admin Grid Overlay */}
             <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[length:20px_20px] pointer-events-none"></div>
 
-            <div className="p-4 border-b border-red-500/30 bg-red-950/20 flex justify-between items-center shrink-0 z-10">
+            <div className="p-4 border-b border-red-500/30 bg-red-950/20 flex justify-between items-center shrink-0 z-elevated">
                 <div className="flex items-center gap-2">
                     <div className="bg-red-500 text-white p-1 rounded-md"><ShieldIcon className="w-5 h-5" /></div>
                     <h1 className="font-bold text-lg tracking-widest uppercase text-white">{t('admin.title')}</h1>
@@ -157,7 +170,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
                 <button onClick={onClose} className="px-4 py-2 border border-red-500 text-red-500 hover:bg-red-500 hover:text-white text-xs font-bold transition-all uppercase rounded-lg">{t('admin.exit')}</button>
             </div>
 
-            <div className="flex border-b border-white/10 overflow-x-auto no-scrollbar bg-white/5 z-10">
+            <div className="flex border-b border-white/10 overflow-x-auto no-scrollbar bg-white/5 z-elevated">
                 {['SYSTEM', 'FINANCE', 'APPROVALS', 'BROADCAST', 'USERS', 'CAMPAIGNS', 'ANALYTICS'].map((tab) => (
                     <button key={tab} onClick={() => { setActiveTab(tab as any); triggerHaptic('light'); }} className={`px-6 py-4 text-[10px] font-black transition-colors border-r border-white/10 whitespace-nowrap uppercase ${activeTab === tab ? 'bg-white text-black' : 'hover:bg-white/10 text-slate-400'}`}>
                         {t(`admin.${tab.toLowerCase()}`)}
@@ -165,7 +178,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
                 ))}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 relative z-10 custom-scrollbar pb-32">
+            <div className="flex-1 overflow-y-auto p-6 relative z-elevated custom-scrollbar pb-32">
                 
                 {/* ANALYTICS TAB */}
                 {activeTab === 'ANALYTICS' && (

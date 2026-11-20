@@ -5,6 +5,7 @@ import { TrendingUpIcon, InfoIcon, ShieldIcon, ActivityIcon, PlusIcon, ChevronRi
 import { createChart, ColorType, IChartApi, ISeriesApi } from 'lightweight-charts';
 import { getOHLCData, TICKER_TO_ID } from '../services/priceService';
 import { getTranslation } from '../utils/translations';
+import { useScrollLock } from './useScrollLock';
 
 interface TradeModalProps {
     ticker: string;
@@ -29,10 +30,15 @@ const TradeModal: React.FC<TradeModalProps> = ({ ticker, currentPrice, initialTP
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartInstance = useRef<IChartApi | null>(null);
 
+    useScrollLock(true);
+
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = ''; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     useEffect(() => {
         const interval = setInterval(() => {
@@ -117,15 +123,20 @@ const TradeModal: React.FC<TradeModalProps> = ({ ticker, currentPrice, initialTP
     };
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center animate-fade-in">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trade-modal-title"
+            className="fixed inset-0 z-modal flex items-end sm:items-center justify-center animate-fade-in"
+        >
             <div className="absolute inset-0 bg-black/95 backdrop-blur-md" onClick={onClose}></div>
-            <div className="relative z-10 w-full sm:max-w-md bg-brand-bg rounded-t-[2.5rem] sm:rounded-3xl border-t sm:border border-white/10 shadow-2xl flex flex-col max-h-[95vh] animate-slide-up-mobile sm:animate-zoom-in overflow-hidden">
+            <div className="relative z-elevated w-full sm:max-w-md bg-brand-bg rounded-t-[2.5rem] sm:rounded-3xl border-t sm:border border-white/10 shadow-2xl flex flex-col max-h-[95vh] animate-slide-up-mobile sm:animate-zoom-in overflow-hidden">
                 
                 <div className="p-6 border-b border-white/5 flex justify-between items-center bg-brand-card/50 shrink-0">
-                    <button onClick={onClose} className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400">
+                    <button onClick={onClose} aria-label="Закрити ордер" className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400">
                          <ChevronRightIcon className="w-5 h-5 rotate-180" />
                     </button>
-                    <h2 className="font-orbitron font-black text-lg text-white tracking-widest uppercase">Execute_Order</h2>
+                    <h2 id="trade-modal-title" className="font-orbitron font-black text-lg text-white tracking-widest uppercase">Execute_Order</h2>
                     <div className="w-10"></div>
                 </div>
 

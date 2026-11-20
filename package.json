@@ -15,7 +15,7 @@
     "test:stars": "node scripts/test-stars-payment-e2e.mjs"
   },
   "dependencies": {
-    "@google/genai": "1.38.0",
+    "@google/genai": "^3.4.0",
     "@supabase/supabase-js": "2.39.7",
     "@tonconnect/sdk": "3.0.2",
     "@tonconnect/ui-react": "2.0.2",
@@ -36,6 +36,7 @@
     "tailwindcss": "3.4.1",
     "typescript": "~5.3.3",
     "vite": "^5.1.4",
+    "vite-plugin-pwa": "^2.0.0",
     "zustand": "^5.0.10"
   },
   "overrides": {

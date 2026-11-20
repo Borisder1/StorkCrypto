@@ -3,10 +3,28 @@ import { StateCreator } from 'zustand';
 import { StoreState, AppSlice, SubscriptionRequest, WhaleTransaction } from '../../types';
 import { getDeviceId, supabase } from '../../services/supabaseClient';
 
+const isInitialOnboardingDone = (): boolean => {
+    try {
+        if (typeof window !== 'undefined') {
+            return localStorage.getItem('stork_onboarding_completed_v1') === 'true';
+        }
+    } catch {}
+    return false;
+};
+
+const notifyOverlayCoordinator = (source: string) => {
+    try {
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('stork_close_help_modals', { detail: { source } }));
+        }
+    } catch {}
+};
+
 export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, get) => ({
     // Unified Modal State: exactly ONE activeModal at any time
     activeModal: null,
     openModal: (modal) => {
+        notifyOverlayCoordinator('openModal');
         // Automatically closes any previous modal and opens the new one atomically
         set({
             activeModal: modal,
@@ -27,6 +45,7 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
         });
     },
     closeModal: () => {
+        notifyOverlayCoordinator('closeModal');
         set({
             activeModal: null,
             isAIChatOpen: false,
@@ -51,7 +70,7 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
         isAuthenticated: true, 
         soundEnabled: true, 
         adsEnabled: true, dataSaver: false,
-        onboardingComplete: false, marketOverride: 'NORMAL', 
+        onboardingComplete: isInitialOnboardingDone(), marketOverride: 'NORMAL', 
         adminTreasuryWallet: '',
         xpToProRate: 500, 
         pendingSubRequests: [],
@@ -69,14 +88,29 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
             showQuests: true
         }
     },
-    updateSettings: (newSettings) => set(state => ({ settings: { ...state.settings, ...newSettings } })),
-    activeTab: 'home',
-    navigateTo: (tab) => set({ activeTab: tab }),
-    selectedAcademyCategory: null,
-    openAcademy: (category) => set({
-        selectedAcademyCategory: category || null,
-        activeTab: 'media'
+    updateSettings: (newSettings) => set(state => {
+        if (newSettings.onboardingComplete === true) {
+            try {
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('stork_onboarding_completed_v1', 'true');
+                }
+            } catch {}
+        }
+        return { settings: { ...state.settings, ...newSettings } };
     }),
+    activeTab: 'home',
+    navigateTo: (tab) => {
+        notifyOverlayCoordinator('navigateTo');
+        set({ activeTab: tab });
+    },
+    selectedAcademyCategory: null,
+    openAcademy: (category) => {
+        notifyOverlayCoordinator('openAcademy');
+        set({
+            selectedAcademyCategory: category || null,
+            activeTab: 'media'
+        });
+    },
     setSelectedAcademyCategory: (category) => set({ selectedAcademyCategory: category }),
     isAIChatOpen: false,
     setIsAIChatOpen: (isOpen) => {
@@ -340,7 +374,27 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
             }).eq('id', state.userStats.id).then();
         }
     },
-    redeemXpForPro: (days) => { get().showToast('XP Redeemed'); },
+    redeemXpForPro: (days) => {
+        const state = get();
+        const safeDays = Math.max(1, Math.min(7, Math.floor(days || 1)));
+        const rate = state.settings.xpToProRate || 500;
+        const cost = safeDays * rate;
+        if (state.userStats.xp < cost) {
+            state.showToast(`Need ${cost} XP`);
+            return;
+        }
+        const baseTime = Math.max(Date.now(), new Date(state.userStats.trialEndsAt || Date.now()).getTime());
+        const newExpiry = new Date(baseTime + safeDays * 24 * 60 * 60 * 1000).toISOString();
+        set(s => ({
+            userStats: {
+                ...s.userStats,
+                xp: s.userStats.xp - cost,
+                trialActive: s.userStats.subscriptionTier === 'FREE',
+                trialEndsAt: newExpiry,
+            }
+        }));
+        state.showToast(`Trial +${safeDays}d unlocked`);
+    },
     getRankName: () => 'DATA_SENTINEL',
     levelUpState: { visible: false, level: 1, rewards: [] },
     closeLevelUp: () => set(state => ({ levelUpState: { ...state.levelUpState, visible: false } })),
@@ -400,59 +454,144 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
         }));
     },
     copiedTraders: [],
-    copyTrader: (trader, config) => {},
-    stopCopying: (id) => {},
-    updateCopiedTraderPnL: (id, change, isProfit) => {},
+    copyTrader: (trader, config) => {
+        const state = get();
+        if (config.collateral <= 0 || config.collateral > state.userStats.demoBalance) {
+            state.showToast('Insufficient Paper USD balance');
+            return;
+        }
+        set(s => {
+            const exists = s.copiedTraders.some(t => t.id === trader.id);
+            const nextList = exists
+                ? s.copiedTraders.map(t => (t.id === trader.id ? { ...trader, activeVault: config } : t))
+                : [{ ...trader, activeVault: config }, ...s.copiedTraders];
+            return {
+                copiedTraders: nextList,
+                userStats: {
+                    ...s.userStats,
+                    demoBalance: Math.max(0, s.userStats.demoBalance - config.collateral),
+                },
+            };
+        });
+        state.updateQuestProgress('TRADE', 1);
+        state.showToast(`Mirroring ${trader.name}`);
+    },
+    stopCopying: (id) => {
+        set(s => {
+            const target = s.copiedTraders.find(t => t.id === id);
+            const refund = target?.activeVault ? Math.max(0, target.activeVault.collateral + target.activeVault.currentPnL) : 0;
+            return {
+                copiedTraders: s.copiedTraders.filter(t => t.id !== id),
+                userStats: {
+                    ...s.userStats,
+                    demoBalance: s.userStats.demoBalance + refund,
+                },
+            };
+        });
+        get().showToast('Copy vault closed');
+    },
+    updateCopiedTraderPnL: (id, change, isProfit) => {
+        set(s => ({
+            copiedTraders: s.copiedTraders.map(t => {
+                if (t.id !== id || !t.activeVault) return t;
+                const delta = isProfit ? Math.abs(change) : -Math.abs(change);
+                return {
+                    ...t,
+                    activeVault: {
+                        ...t.activeVault,
+                        currentPnL: t.activeVault.currentPnL + delta,
+                    },
+                };
+            }),
+        }));
+    },
     socialFeed: [],
     following: [],
-    followUser: (id) => {},
-    unfollowUser: (id) => {},
+    followUser: (id) => set(s => ({
+        following: s.following.includes(id) ? s.following : [...s.following, id],
+    })),
+    unfollowUser: (id) => set(s => ({
+        following: s.following.filter(f => f !== id),
+    })),
     isPublicProfile: true,
-    togglePublicProfile: () => {},
+    togglePublicProfile: () => set(s => ({ isPublicProfile: !s.isPublicProfile })),
     watchlist: ['BTC', 'ETH'],
     focusedAcademyId: null,
     adRequests: [],
-    submitAdRequest: (req) => {},
-    updateAdRequestStatus: (id, status) => {},
+    submitAdRequest: (req) => set(s => ({
+        adRequests: [{ id: `ad_${Date.now()}`, status: 'PENDING', createdAt: new Date().toISOString(), ...req }, ...s.adRequests],
+    })),
+    updateAdRequestStatus: (id, status) => set(s => ({
+        adRequests: s.adRequests.map(r => (r.id === id ? { ...r, status } : r)),
+    })),
     fetchAdRequests: () => {},
-    updateSubscriptionPrice: (tier, price) => {},
+    updateSubscriptionPrice: (tier, price) => set(s => ({
+        settings: {
+            ...s.settings,
+            subscriptionPlans: s.settings.subscriptionPlans.map(p =>
+                p.id === tier ? { ...p, price: Number(price) || p.price } : p
+            ),
+        },
+    })),
     updateUserStats: (stats) => set(state => ({ userStats: { ...state.userStats, ...stats } })),
-    requestSubscriptionAction: (userId, planId, method, txHash) => {},
-    processSubscriptionRequest: (requestId, approve) => {},
+    requestSubscriptionAction: (userId, planId, method, txHash) => {
+        const req: SubscriptionRequest = {
+            id: `sub_${Date.now()}`,
+            userId,
+            planId,
+            method,
+            status: 'PENDING',
+            timestamp: new Date().toISOString(),
+            txHash,
+        };
+        set(s => ({
+            settings: {
+                ...s.settings,
+                pendingSubRequests: [req, ...(s.settings.pendingSubRequests || [])].slice(0, 20),
+            },
+        }));
+    },
+    processSubscriptionRequest: (requestId, approve) => set(s => ({
+        settings: {
+            ...s.settings,
+            pendingSubRequests: s.settings.pendingSubRequests.map(r =>
+                r.id === requestId ? { ...r, status: approve ? 'APPROVED' : 'REJECTED' } : r
+            ),
+        },
+    })),
     telegramBotConnected: false,
     connectTelegramBot: () => set({ telegramBotConnected: true }),
 
     syncUserData: async (tgUser) => {
         let id = getDeviceId();
         if (tgUser?.id) id = `tg_${tgUser.id}`;
-        
-        // Auto-detect language if current language is still 'en' (default)
+
+        // Auto-detect 4 languages if current language is still 'en' (default)
         const currentLang = get().settings.language;
         if (currentLang === 'en') {
-            let detectedLang: 'en' | 'ua' | 'pl' = 'en';
-            
-            const tgLang = tgUser?.language_code || (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.language_code;
-            if (tgLang) {
-                if (['uk', 'ru', 'be', 'kk'].some(lang => tgLang.startsWith(lang))) {
-                    detectedLang = 'ua';
-                } else if (tgLang.startsWith('pl')) {
-                    detectedLang = 'pl';
-                }
-            } else if (typeof navigator !== 'undefined') {
-                const navLang = navigator.language?.toLowerCase();
-                if (navLang) {
-                    if (['uk', 'ru', 'be', 'kk', 'ua'].some(lang => navLang.startsWith(lang))) {
-                        detectedLang = 'ua';
-                    } else if (navLang.startsWith('pl')) {
-                        detectedLang = 'pl';
-                    }
-                }
+            let detectedLang: 'en' | 'uk' | 'pl' | 'ru' = 'en';
+
+            const tgLang = (tgUser?.language_code || (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.language_code || '').toLowerCase();
+            const navLang = typeof navigator !== 'undefined' ? (navigator.language || '').toLowerCase() : '';
+            const rawLang = tgLang || navLang;
+
+            if (rawLang.startsWith('uk') || rawLang.startsWith('ua')) {
+                detectedLang = 'uk';
+            } else if (rawLang.startsWith('ru') || rawLang.startsWith('be') || rawLang.startsWith('kk')) {
+                detectedLang = 'ru';
+            } else if (rawLang.startsWith('pl')) {
+                detectedLang = 'pl';
             }
+
             if (detectedLang !== 'en') {
                 set(state => ({ settings: { ...state.settings, language: detectedLang } }));
             }
         }
         
+        const tgAvatarFallback =
+            tgUser?.photo_url ||
+            (tgUser?.username ? `https://t.me/i/userpic/320/${String(tgUser.username).replace(/^@/, '')}.jpg` : undefined);
+
         try {
             const { data: profile } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
 
@@ -461,9 +600,9 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
                     userStats: { 
                         ...state.userStats, 
                         id: profile.id,
-                        firstName: profile.first_name || state.userStats.firstName,
+                        firstName: tgUser?.first_name || profile.first_name || state.userStats.firstName,
                         username: tgUser?.username || profile.username || state.userStats.username,
-                        avatarUrl: tgUser?.photo_url || localStorage.getItem('stork_user_avatar') || undefined,
+                        avatarUrl: tgAvatarFallback || localStorage.getItem('stork_user_avatar') || state.userStats.avatarUrl || undefined,
                         xp: Number(profile.xp) || 0,
                         storkBalance: Number(profile.stork_balance) || 0,
                         subscriptionTier: (profile.subscription_tier as any) || 'FREE',
@@ -489,7 +628,7 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
                         id,
                         firstName: tgUser?.first_name || 'OPERATOR',
                         username: tgUser?.username || '',
-                        avatarUrl: tgUser?.photo_url || localStorage.getItem('stork_user_avatar') || undefined,
+                        avatarUrl: tgAvatarFallback || localStorage.getItem('stork_user_avatar') || undefined,
                     } 
                 }));
             }
@@ -499,8 +638,9 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
                 userStats: { 
                     ...state.userStats, 
                     id,
+                    firstName: tgUser?.first_name || state.userStats.firstName,
                     username: tgUser?.username || state.userStats.username,
-                    avatarUrl: tgUser?.photo_url || localStorage.getItem('stork_user_avatar') || state.userStats.avatarUrl
+                    avatarUrl: tgAvatarFallback || localStorage.getItem('stork_user_avatar') || state.userStats.avatarUrl
                 } 
             }));
         } finally {
@@ -508,9 +648,79 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
         }
     },
     
-    redeemReferral: async (referrerId) => {},
-    exportData: () => {},
-    importData: (data) => {},
+    redeemReferral: async (referrerId) => {
+        const cleanRef = (referrerId || '').trim();
+        if (!cleanRef || cleanRef === get().userStats.id) return;
+        const alreadyRedeemed = typeof window !== 'undefined' && localStorage.getItem('stork_referral_redeemed');
+        if (alreadyRedeemed) {
+            get().showToast('Referral already claimed');
+            return;
+        }
+        if (typeof window !== 'undefined') {
+            try { localStorage.setItem('stork_referral_redeemed', cleanRef); } catch {}
+        }
+        set(s => ({
+            userStats: {
+                ...s.userStats,
+                referralCount: s.userStats.referralCount + 1,
+                storkBalance: s.userStats.storkBalance + 250,
+            },
+        }));
+        get().updateQuestProgress('SOCIAL', 1);
+        get().grantXp(200, 'Referral Activated');
+        get().showToast('+250 STORK · Referral Activated');
+    },
+    exportData: () => {
+        if (typeof window === 'undefined') return;
+        const s = get();
+        const payload = {
+            version: 'stork-v10',
+            exportedAt: new Date().toISOString(),
+            settings: {
+                language: s.settings.language,
+                theme: s.settings.theme,
+                themeMode: s.settings.themeMode,
+                riskLevel: s.settings.riskLevel,
+                soundEnabled: s.settings.soundEnabled,
+                dashboardConfig: s.settings.dashboardConfig,
+            },
+            assets: s.assets,
+            positions: s.positions,
+            alerts: s.alerts,
+            strategies: s.strategies,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `storkcrypto-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+        s.showToast('Backup exported');
+    },
+    importData: (rawJson) => {
+        try {
+            const parsed = JSON.parse(rawJson);
+            if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+            set(s => ({
+                settings: parsed.settings
+                    ? {
+                        ...s.settings,
+                        ...parsed.settings,
+                        language: (parsed.settings.language === 'ua' ? 'uk' : parsed.settings.language) || s.settings.language,
+                    }
+                    : s.settings,
+                assets: Array.isArray(parsed.assets) ? parsed.assets : s.assets,
+                positions: Array.isArray(parsed.positions) ? parsed.positions : s.positions,
+                alerts: Array.isArray(parsed.alerts) ? parsed.alerts : s.alerts,
+                strategies: Array.isArray(parsed.strategies) ? parsed.strategies : s.strategies,
+                userStats: { ...s.userStats, role: 'USER' },
+            }));
+            get().showToast('Backup restored');
+        } catch {
+            get().showToast('Invalid backup file');
+        }
+    },
     showAdInquiry: false,
     setShowAdInquiry: (show) => set({ showAdInquiry: show }),
     fetchPendingSubscriptions: async () => {},
@@ -523,7 +733,7 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
         const currentStars = state.userStats.telegramStars ?? 500;
         const cost = 250;
         if (currentStars < cost) {
-            get().showToast('Недостатньо Telegram Stars!');
+            get().showToast('Insufficient Paper Stars');
             return;
         }
         const newStars = currentStars - cost;
@@ -538,16 +748,15 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
                 }
             }
         }));
-        get().showToast('Генератор прискорено: +0.01 STORK/сек');
+        get().showToast('Boost active: +0.01 STORK/s');
         get().grantXp(150, 'Mining Booster Upgraded');
     },
     buyStars: (starsAmount) => {
         const state = get();
-        // $10 values 500 Stars, $20 values 1000 Stars, etc.
-        const usdCost = starsAmount * 0.02; 
+        const usdCost = starsAmount * 0.02;
         const currentDemoBalance = state.userStats.demoBalance;
         if (currentDemoBalance < usdCost) {
-            get().showToast('Недостатньо паперового балансу!');
+            get().showToast('Insufficient Paper USD balance');
             return;
         }
         const currentStars = state.userStats.telegramStars ?? 500;
@@ -558,7 +767,7 @@ export const createAppSlice: StateCreator<StoreState, [], [], AppSlice> = (set, 
                 telegramStars: currentStars + starsAmount
             }
         }));
-        get().showToast(`Придбано +${starsAmount} Telegram Stars`);
-        get().grantXp(50, 'Stars Purchased');
+        get().showToast(`+${starsAmount} Paper Stars (Demo)`);
+        get().grantXp(50, 'Paper Stars Purchased');
     }
 });

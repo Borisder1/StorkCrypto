@@ -3,16 +3,17 @@ import { motion, AnimatePresence } from 'motion/react';
 import { type ChatMessage } from '../../types';
 import { BotIcon, SendIcon, ShieldIcon, PieChartIcon, ActivityIcon } from '../icons';
 import { createChatSession, auditContract, getLatestCryptoNews } from '../../services/geminiService';
-import { type Chat } from '@google/genai';
 import { useStore } from '../../store';
 import { triggerHaptic } from '../../utils/haptics';
+import { getTranslation } from '../../utils/translations';
 
 const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const { settings, chatHistory, addChatMessage, setIsAIChatOpen, assets, userStats, wallet, marketRegime } = useStore();
+    const t = (key: string) => getTranslation(settings.language, key);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isAuditMode, setIsAuditMode] = useState(false);
-    const chatSession = useRef<Chat | null>(null);
+    const chatSession = useRef<ReturnType<typeof createChatSession> | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     // --- ENHANCED AI CONTEXT INITIALIZATION ---
@@ -40,7 +41,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             const systemPrompt = `
             ROLE: StorkCrypto AI (Elite Cyberpunk Analyst). 
             MODE: ${isAuditMode ? 'SECURITY_AUDIT (Smart Contract Analyzer)' : 'STRATEGIC_ADVISOR'}. 
-            LANGUAGE: ${settings.language === 'ua' ? 'Ukrainian' : settings.language === 'pl' ? 'Polish' : 'English'}.
+            LANGUAGE: ${(settings.language as string) === 'ua' || settings.language === 'uk' ? 'Ukrainian' : settings.language === 'ru' ? 'Russian' : settings.language === 'pl' ? 'Polish' : 'English'}.
             
             CONTEXT: ${userContext}
 
@@ -97,13 +98,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             setLastFailedText(text);
             const errStr = String(error?.message || error || '');
             const is503 = errStr.includes('503') || errStr.includes('AI_UNAVAILABLE');
-            const errNotice = is503
-                ? (settings.language === 'ua'
-                    ? "⚠️ [ШЛЮЗ ШІ НА КАЛІБРУВАННІ — 503]: Нейромережевий провайдер тимчасово недоступний або проходить планову синхронізацію. Спробуйте повторити запит."
-                    : "⚠️ [AI GATEWAY CALIBRATING — 503]: Neural provider is temporarily unavailable. Please retry the request.")
-                : (settings.language === 'ua'
-                    ? "⚠️ [ТАЙМАУТ ШЛЮЗУ]: Запит не вдалося завершити через затримку з'єднання. Спробуйте ще раз."
-                    : "⚠️ [GATEWAY TIMEOUT]: Request failed due to network latency. Please retry.");
+            const errNotice = is503 ? t('chat.err_503') : t('chat.err_timeout');
             addChatMessage({ role: 'model', text: errNotice });
         } finally {
             setIsLoading(false);
@@ -119,7 +114,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[200] flex flex-col h-full bg-[#020617] relative font-mono"
+            className="fixed inset-0 z-modal flex flex-col h-full bg-[#020617] relative font-mono"
         >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-brand-cyan/20 bg-[#050b14]">
@@ -155,15 +150,15 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                 {chatHistory.length === 0 && (
                     <div className="h-full flex flex-col items-center justify-center opacity-60">
                         <BotIcon className="w-12 h-12 text-slate-700 mb-4" />
-                        <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Awaiting Command Input...</p>
+                        <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest">{t('chat.awaiting')}</p>
                         <div className="flex flex-wrap justify-center gap-2 mt-4 max-w-[250px]">
                             {['Portfolio Analysis', 'Market Scan', 'Risk Audit'].map(cmd => (
-                                <button key={cmd} onClick={() => handleSend(cmd)} aria-label={`Виконати команду ${cmd}`} className="px-3 py-1.5 bg-white/5 border border-white/10 rounded text-[9px] text-slate-400 hover:border-brand-cyan hover:text-brand-cyan transition-all">{cmd}</button>
+                                <button key={cmd} onClick={() => handleSend(cmd)} aria-label={cmd} className="px-3 py-1.5 bg-white/5 border border-white/10 rounded text-[9px] text-slate-400 hover:border-brand-cyan hover:text-brand-cyan transition-all">{cmd}</button>
                             ))}
                         </div>
                         {assets.length > 0 && (
                             <p className="mt-4 text-[9px] text-brand-green font-mono opacity-80">
-                                • {assets.length} Assets Loaded into Context
+                                • {assets.length} {t('chat.assets_loaded')}
                             </p>
                         )}
                     </div>
@@ -196,7 +191,7 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                             className="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center gap-2 hover:bg-amber-500/20 transition-all active:scale-95 shadow-lg"
                         >
                             <span>↻</span>
-                            <span>{settings.language === 'ua' ? 'Повторити спробу' : 'Retry Request'}</span>
+                            <span>{t('chat.retry')}</span>
                         </button>
                     </div>
                 )}
@@ -212,8 +207,8 @@ const ChatScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onKeyPress={(e) => e.key === 'Enter' && handleSend()}
-                        aria-label="Введіть команду або запитання"
-                        placeholder="EXECUTE_COMMAND..."
+                        aria-label={t('chat.placeholder')}
+                        placeholder={t('chat.placeholder')}
                         className="flex-grow bg-transparent text-white placeholder-slate-700 focus:outline-none text-xs font-mono"
                         disabled={isLoading}
                     />

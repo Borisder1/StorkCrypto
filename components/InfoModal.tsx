@@ -1,9 +1,11 @@
-
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { InfoIcon, ChevronRightIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
+import { useStore } from '../store';
+import { getTranslation } from '../utils/translations';
 
 interface InfoModalProps {
     title: string;
@@ -20,15 +22,19 @@ const InfoModal: React.FC<InfoModalProps> = ({
     description, 
     features, 
     onClose,
-    dataSource = 'Stork Neural Core / On-Chain Feeds',
+    dataSource = 'Stork Neural Core · On-Chain Feeds',
     freshness = 'LIVE',
-    disclaimer = 'Аналітична інформація для ознайомлення, а не гарантія прибутку.'
+    disclaimer
 }) => {
     const modalRef = useRef<HTMLDivElement>(null);
     const closeBtnRef = useRef<HTMLButtonElement>(null);
+    const { settings } = useStore();
+    const t = (key: string) => getTranslation(settings?.language || 'en', key);
+    const resolvedDisclaimer = disclaimer || t('info.default_disclaimer');
+
+    useScrollLock(true);
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         // Auto-focus first accessible control
         closeBtnRef.current?.focus();
 
@@ -73,7 +79,6 @@ const InfoModal: React.FC<InfoModalProps> = ({
         }
 
         return () => { 
-            document.body.style.overflow = 'unset'; 
             window.removeEventListener('keydown', handleKeyDown);
             if (tg?.BackButton && tgBackHandler) {
                 tg.BackButton.offClick(tgBackHandler);
@@ -88,7 +93,7 @@ const InfoModal: React.FC<InfoModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="modal-layer modal-layer--fullscreen"
+            className="modal-layer modal-layer--fullscreen z-modal"
             style={{
                 position: 'fixed',
                 top: 0,
@@ -98,15 +103,14 @@ const InfoModal: React.FC<InfoModalProps> = ({
                 width: '100vw',
                 height: '100dvh',
                 margin: 0,
-                transform: 'none',
-                zIndex: 9999
+                transform: 'none'
             }}
         >
             <button 
                 data-modal-backdrop
                 className="modal-backdrop"
                 onClick={onClose}
-                aria-label="Закрити вікно підказки"
+                aria-label={t('info.close_aria')}
             />
             
             <motion.section 
@@ -127,18 +131,18 @@ const InfoModal: React.FC<InfoModalProps> = ({
                     <button 
                         ref={closeBtnRef}
                         onClick={() => { triggerHaptic('light'); onClose(); }}
-                        aria-label="Закрити інформаційне вікно"
-                        className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-brand-cyan"
+                        aria-label={t('info.close_aria')}
+                        className="w-11 h-11 rounded-xl bg-white/5 flex items-center justify-center text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-brand-cyan"
                     >
                         <ChevronRightIcon className="w-5 h-5 rotate-180" />
                     </button>
-                    <span className="text-[10px] font-black text-brand-cyan uppercase tracking-widest font-orbitron">Information_Hub</span>
-                    <div className="w-10"></div> {/* Spacer */}
+                    <span className="text-[10px] font-black text-brand-cyan uppercase tracking-widest font-orbitron">{t('info.hub_badge')}</span>
+                    <div className="w-11"></div> {/* Spacer */}
                 </div>
 
                 <div className="p-6 flex-1 overflow-y-auto custom-scrollbar overscroll-contain max-w-2xl mx-auto w-full">
                     <div className="flex flex-col items-center text-center mb-6">
-                        <div className="w-16 h-16 rounded-2xl bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center mb-4 shadow-[0_0_30px_rgba(0,217,255,0.25)]">
+                        <div className="w-16 h-16 rounded-2xl bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center mb-4 shadow-[0_0_24px_rgba(0,217,255,0.2)]">
                             <InfoIcon className="w-8 h-8 text-brand-cyan" />
                         </div>
                         <h2 id="info-modal-title" className="text-xl sm:text-2xl font-black text-white font-orbitron mb-2 uppercase tracking-wide">{title}</h2>
@@ -150,13 +154,13 @@ const InfoModal: React.FC<InfoModalProps> = ({
                     </p>
 
                     {/* Telemetry / Freshness status */}
-                    <div className="bg-black/40 border border-white/5 rounded-2xl p-4 mb-6 space-y-2.5 text-xs font-mono">
+                    <div className="bg-black/40 border border-white/10 rounded-2xl p-4 mb-6 space-y-2.5 text-xs font-mono">
                         <div className="flex justify-between items-center">
-                            <span className="text-slate-400">DATA_SOURCE</span>
+                            <span className="text-slate-400">{t('info.data_source')}</span>
                             <span className="text-brand-cyan font-bold truncate max-w-[220px]">{dataSource}</span>
                         </div>
                         <div className="flex justify-between items-center">
-                            <span className="text-slate-400">FRESHNESS</span>
+                            <span className="text-slate-400">{t('info.freshness')}</span>
                             <span className={`px-2.5 py-0.5 rounded text-[10px] font-black ${
                                 freshness === 'LIVE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
                                 freshness === 'DELAYED' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
@@ -165,15 +169,15 @@ const InfoModal: React.FC<InfoModalProps> = ({
                                 {freshness}
                             </span>
                         </div>
-                        <div className="flex justify-between items-center pt-2 border-t border-white/5">
-                            <span className="text-slate-400">LAST_SYNC</span>
-                            <span className="text-slate-300">REALTIME // VERIFIED</span>
+                        <div className="flex justify-between items-center pt-2 border-t border-white/10">
+                            <span className="text-slate-400">{t('info.last_sync')}</span>
+                            <span className="text-slate-300">{t('info.realtime_verified')}</span>
                         </div>
                     </div>
 
                     <div className="space-y-3 mb-6">
                         {features.map((feature, idx) => (
-                            <div key={idx} className="flex items-start gap-3 bg-black/30 p-4 rounded-2xl border border-white/5">
+                            <div key={idx} className="flex items-start gap-3 bg-black/30 p-4 rounded-2xl border border-white/10">
                                 <div className="mt-1 w-2 h-2 rounded-full bg-brand-cyan shrink-0 shadow-[0_0_6px_var(--primary-color)]"></div>
                                 <p className="text-xs sm:text-sm text-slate-200 font-bold leading-relaxed">{feature}</p>
                             </div>
@@ -181,16 +185,16 @@ const InfoModal: React.FC<InfoModalProps> = ({
                     </div>
 
                     <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 text-xs text-amber-300/90 font-mono leading-relaxed text-center mb-6">
-                        ⚠️ {disclaimer}
+                        ⚠️ {resolvedDisclaimer}
                     </div>
                 </div>
 
-                <div className="p-4 bg-black/60 border-t border-white/5 shrink-0 safe-area-pb max-w-2xl mx-auto w-full">
+                <div className="p-4 bg-black/60 border-t border-white/10 shrink-0 safe-area-pb max-w-2xl mx-auto w-full">
                     <button 
                         onClick={() => { triggerHaptic('medium'); onClose(); }}
                         className="w-full py-4 rounded-2xl bg-brand-cyan text-black font-black font-orbitron hover:opacity-90 transition-opacity uppercase text-xs tracking-[0.2em] shadow-xl focus:outline-none focus:ring-2 focus:ring-brand-cyan"
                     >
-                        Acknowledged
+                        {t('info.acknowledged')}
                     </button>
                 </div>
             </motion.section>
@@ -202,3 +206,4 @@ const InfoModal: React.FC<InfoModalProps> = ({
 };
 
 export default InfoModal;
+

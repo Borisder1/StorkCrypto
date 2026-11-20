@@ -30,7 +30,7 @@ export interface ActiveModal {
   payload?: any;
 }
 
-export type Language = 'en' | 'ua' | 'pl';
+export type Language = 'en' | 'uk' | 'pl' | 'ru';
 export type ThemeColor = 'cyan' | 'purple' | 'green';
 export type ThemeMode = 'midnight' | 'dark' | 'concrete' | 'solar' | 'matrix' | 'vaporwave' | 'twilight' | 'daylight';
 export type NavItem = 'home' | 'signals' | 'scanner' | 'news' | 'media' | 'portfolio' | 'profile' | 'analytics' | 'more';
@@ -141,9 +141,12 @@ export interface UserStats {
 export interface ShadowTrade {
     id: string;
     asset: string;
+    ticker?: string;
+    side?: 'LONG' | 'SHORT';
     entry: number;
     exit: number;
     pnl: number;
+    roi?: number;
     timestamp: string;
     aiComment: string;
 }
@@ -353,7 +356,7 @@ export interface MomentumData {
 
 export type PatternType = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 
-export type AcademyCategory = 'BASICS' | 'TRADING' | 'PATTERNS' | 'TECHNICAL' | 'PSYCHOLOGY' | 'SECURITY';
+export type AcademyCategory = 'ALL' | 'BASICS' | 'TRADING' | 'PATTERNS' | 'TECHNICAL' | 'PSYCHOLOGY' | 'SECURITY';
 
 export type AcademyLanguage = 'uk' | 'ru' | 'en';
 
@@ -458,7 +461,29 @@ export interface AcademyTerm {
     videoData?: AcademyVideoData;
 }
 
-export type VisualType = 'NONE' | 'CHART_HEAD_SHOULDERS' | 'CHART_DOUBLE_TOP' | 'CHART_DOUBLE_BOTTOM' | 'CHART_BULL_FLAG' | 'CHART_CUP_HANDLE' | 'CHART_ASC_TRIANGLE' | 'CHART_DESC_TRIANGLE' | 'CHART_WEDGE_BULL' | 'CHART_WEDGE_BEAR' | 'CANDLE_DOJI' | 'CANDLE_HAMMER' | 'CANDLE_ENGULFING' | 'CANDLE_MORNING_STAR' | 'CANDLE_SHOOTING_STAR' | 'CHART_OB' | 'CHART_FVG' | 'CHART_SMC';
+export type VisualType =
+    | 'NONE'
+    | 'CHART_BITCOIN_HALVING'
+    | 'CHART_TRADING_BASICS'
+    | 'CHART_ORDER_TYPES'
+    | 'CHART_RISK_REWARD'
+    | 'CHART_HEAD_SHOULDERS'
+    | 'CHART_DOUBLE_TOP'
+    | 'CHART_DOUBLE_BOTTOM'
+    | 'CHART_BULL_FLAG'
+    | 'CHART_CUP_HANDLE'
+    | 'CHART_ASC_TRIANGLE'
+    | 'CHART_DESC_TRIANGLE'
+    | 'CHART_WEDGE_BULL'
+    | 'CHART_WEDGE_BEAR'
+    | 'CANDLE_DOJI'
+    | 'CANDLE_HAMMER'
+    | 'CANDLE_ENGULFING'
+    | 'CANDLE_MORNING_STAR'
+    | 'CANDLE_SHOOTING_STAR'
+    | 'CHART_OB'
+    | 'CHART_FVG'
+    | 'CHART_SMC';
 
 export interface AppSettings {
     language: Language;

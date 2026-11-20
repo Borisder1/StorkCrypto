@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { useStore } from '../store';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface TaxCalculatorModalProps {
     onClose: () => void;
@@ -9,6 +10,15 @@ interface TaxCalculatorModalProps {
 
 const TaxCalculatorModal: React.FC<TaxCalculatorModalProps> = ({ onClose }) => {
     const { showToast } = useStore();
+    useScrollLock(true);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const [ticker, setTicker] = useState('BTC');
     const [buyPrice, setBuyPrice] = useState(65000);
@@ -54,7 +64,12 @@ Generated via StorkCrypto Neural Engine`;
     };
 
     return (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tax-calc-title"
+            className="fixed inset-0 z-modal flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md"
+        >
             <motion.div
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -68,7 +83,7 @@ Generated via StorkCrypto Neural Engine`;
                             🧮
                         </div>
                         <div>
-                            <h3 className="text-sm font-black font-orbitron text-white uppercase tracking-wider">
+                            <h3 id="tax-calc-title" className="text-sm font-black font-orbitron text-white uppercase tracking-wider">
                                 NET PROFIT & TAX AUDITOR
                             </h3>
                             <p className="text-[10px] text-slate-400 font-mono">
@@ -78,6 +93,7 @@ Generated via StorkCrypto Neural Engine`;
                     </div>
                     <button
                         onClick={onClose}
+                        aria-label="Закрити калькулятор податків"
                         className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-white flex items-center justify-center font-bold text-sm transition-all"
                     >
                         ✕

@@ -1,5 +1,5 @@
 // Standard explanations database for all system modules and subsystems
-// Supported languages: 'en' (English), 'ua' (Ukrainian), 'pl' (Polish)
+// Supported languages: 'en' (English), 'ua' (Ukrainian), 'pl' (Polish), 'ru' (Russian)
 
 export interface HelpExplanation {
     title: string;
@@ -7,7 +7,7 @@ export interface HelpExplanation {
     features: string[];
 }
 
-export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplanation>> = {
+export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl' | 'ru', HelpExplanation>> = {
     ai_agent: {
         en: {
             title: "Neural AI Squad",
@@ -34,6 +34,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "SNAJPER: Scalper o wysokiej czułości. Wykrywa techniczne punkty przełomowe na niskich interwałach.",
                 "WIELEBĄD (WHALE): Śledzi ruchy grubych ryb i adresów instytucjonalnych bezpośrednio on-chain.",
                 "STRAŻNIK: Bot defensywny. Kalkuluje globalne ryzyko systemowe i chroni kapitał użytkownika."
+            ]
+        },
+        ru: {
+            title: "Команда ИИ-Агентов",
+            description: "Набор автономных ИИ-моделей, выполняющих потоковый анализ рынка в реальном времени.",
+            features: [
+                "СНАЙПЕР: Специалист по высокочастотному скальпингу. Выявляет технические пробои на младших таймфреймах.",
+                "КИТ: Трекер крупного капитала. Отслеживает транзакции институциональных кошельков ончейн.",
+                "СТРАЖ: Защитный хедж-бот. Оценивает макро-риски и предупреждает о просадках."
             ]
         }
     },
@@ -64,6 +73,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Alokacja aktywów: Dynamiczna kontrola wag procentowych w strukturze portfela.",
                 "P&L (Zyski/Straty): Ciągłe obliczenia wydajności kapitału na żywo."
             ]
+        },
+        ru: {
+            title: "Портфельный Хаб",
+            description: "Аналитика чистого капитала в реальном времени по демо-позициям и подключенному кошельку TON.",
+            features: [
+                "Поток балансов: Прямая синхронизация локальных позиций и ончейн-узлов TonAPI.",
+                "Распределение активов: Динамический контроль процентных долей каждого токена.",
+                "P&L (Прибыль/Убыток): Непрерывный расчет эффективности портфеля."
+            ]
         }
     },
     arbitrage_radar: {
@@ -92,6 +110,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Delta płynności: Wykrywa różnice kursowe tego samego aktywa na różnych giełdach.",
                 "Kalkulator opłat (Gas): Oblicza koszty transakcyjne, gwarantując rentowność pozycji.",
                 "Szybkość reakcji: Błyskawiczna weryfikacja okazji arbitrażowych w sieciach DEX."
+            ]
+        },
+        ru: {
+            title: "Арбитражный Радар",
+            description: "Терминал поиска ценовых расхождений между децентрализованными пулами ликвидности.",
+            features: [
+                "Дельта ликвидности: Выявляет разницу курсов обмена одного актива на разных пулах.",
+                "Оценка комиссий (Gas): Расчет сетевых сборов для проверки рентабельности маршрута.",
+                "Скорость валидации: Мгновенная сверка условий в сетях DEX."
             ]
         }
     },
@@ -122,6 +149,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Filtr Alfa: Natychmiastowe wykrywanie skrajnych wartości RSI oraz nagłych skoków zmienności.",
                 "Wizualny Globus: Cyfrowa symulacja geolokalizacji węzłów blockchain."
             ]
+        },
+        ru: {
+            title: "Сканер Альфа-Активов",
+            description: "Высокоскоростной движок отслеживания колебаний цен, объемов торгов и тепловой карты рынка.",
+            features: [
+                "Тепловая карта: Наглядная сетка текущего состояния крипторынка.",
+                "Альфа-фильтр: Мгновенное выделение экстремальных значений RSI и всплесков волатильности.",
+                "Глобус узлов: Визуальная проекция активности децентрализованных узлов."
+            ]
         }
     },
     media_center: {
@@ -150,6 +186,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Wskaźnik nastroju: Analiza na żywo pozytywnych i negatywnych sygnałów z social media.",
                 "Kompaktowe wideo: Ekstrakcja najważniejszych wniosków z długich analiz rynkowych.",
                 "Agregator treści: Starannie wyselekcjonowany strumień wpisów od liderów opinii Web3."
+            ]
+        },
+        ru: {
+            title: "Медиа-Пульс и Академия",
+            description: "Образовательные модули, видеоуроки от ведущих бирж и анализ настроений рынка.",
+            features: [
+                "Шкала настроений: Анализ позитивных, негативных и нейтральных сигналов в реальном времени.",
+                "Видеоуроки: Структурированные материалы от базовой безопасности до концепций Smart Money.",
+                "Экспресс-тесты: Проверка знаний с начислением +50 XP за каждый пройденный модуль."
             ]
         }
     },
@@ -180,6 +225,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Język i Dotyk (Haptic): Indywidualnie dopasowane profile reakcji interfejsu.",
                 "Panel Bezpieczeństwa: Statusy zabezpieczeń kryptograficznych i autoryzacji 2FA."
             ]
+        },
+        ru: {
+            title: "Операционный Терминал",
+            description: "Консоль управления профилем, темами оформления, языком интерфейса и безопасностью.",
+            features: [
+                "Ключи и кошельки: Управление подключениями TON Connect и параметрами сессии.",
+                "Язык и темы: Мгновенное переключение между 4 языками, 4 режимами яркости и 3 акцентами.",
+                "Аудит безопасности: Контроль двухфакторной аутентификации (2FA) и резервного копирования."
+            ]
         }
     },
     system_terminal: {
@@ -208,6 +262,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Wirtualna konsola: Wykonuj symulowane zapytania i czytaj statusy diagnostyczne.",
                 "Sprzężenie zwrotne: Fizyczna haptic-reakcja ekranu przy wprowadzaniu komend.",
                 "Podgląd dziennika: Stały monitoring zapytań serwerowych i wewnętrznej synchronizacji."
+            ]
+        },
+        ru: {
+            title: "Системный Терминал",
+            description: "Интерактивная консоль диагностики состояния узлов, потоков котировок и журналов синхронизации.",
+            features: [
+                "Песочница команд: Выполнение быстрых диагностических команд и переходов между модулями.",
+                "Тактильный отклик: Виброотклик при взаимодействии с элементами управления.",
+                "Журнал потоков: Мониторинг состояния соединения с рыночными сокетами."
             ]
         }
     },
@@ -238,6 +301,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Wycena wpływu: Wielowektorowe szacunki skutków rynkowych oparte o AI.",
                 "Flagi nastroju: Kolorystyczne oznaczenie byczych lub niedźwiedzich wydźwięków dla każdego newsa."
             ]
+        },
+        ru: {
+            title: "Интел-Сеть Новостей",
+            description: "Поток рыночных новостей и макроэкономических событий с ИИ-оценкой влияния на активы.",
+            features: [
+                "Макро-барометр: Сводка ставки ФРС, индекса DXY, корреляции с S&P 500 и сырьевых рынков.",
+                "ИИ-Анализ влияния: Оценка потенциальной волатильности для BTC/ETH и фондового рынка.",
+                "Аудио-брифинг: Голосовая сводка ключевых новостей за 30 секунд."
+            ]
         }
     },
     dex_aggregator: {
@@ -266,6 +338,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Sprytny routing: Przesyłanie wolumenu przez zróżnicowane pule dla redukcji poślizgu cenowego.",
                 "Bufor odchylenia: Elastyczne zapobieganie manipulacjom cenowym podmiotów zewnętrznych.",
                 "Oszczędność gazu: Zoptymalizowane korytarze kontraktów chroniące przed wysokimi prowizjami sieci."
+            ]
+        },
+        ru: {
+            title: "Агрегатор DEX Обмена",
+            description: "Мульти-роутер обмена токенов для подбора оптимального курса среди пулов ликвидности.",
+            features: [
+                "Умная маршрутизация: Распределение объема через пулы для снижения проскальзывания.",
+                "Контроль Slippage: Настройка допустимого отклонения цены при симуляции обмена.",
+                "Оптимизация комиссий: Расчет наиболее выгодного маршрута исполнения."
             ]
         }
     },
@@ -296,6 +377,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Mnożnik poleceń: Dodatkowe profity za rozwijanie sieci partnerskich.",
                 "Symulacja zapisu: Testowe zatwierdzanie kontraktu dystrybucji na Twoim saldzie."
             ]
+        },
+        ru: {
+            title: "Станция Аирдропа",
+            description: "Панель отслеживания прогресса квестов и накопления бонусных баллов сообщества.",
+            features: [
+                "Выполненные миссии: Счетчик прогресса для квалификации в сезонных активностях.",
+                "Реферальный множитель: Дополнительные бонусы за приглашение участников.",
+                "Демо-майнинг: Безопасное накопление виртуальных токенов за активность в терминале."
+            ]
         }
     },
     quests_center: {
@@ -324,6 +414,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Weryfikacja serwerowa: Punkty XP i nagrody wymagają potwierdzenia po stronie serwera.",
                 "Zadania demo: Bezpieczne ćwiczenia praktyczne bez ryzyka utraty środków.",
                 "Ochrona danych: Modyfikacje lokalnego magazynu są odrzucane przez system."
+            ]
+        },
+        ru: {
+            title: "Система Квестов (Quests)",
+            description: "Здесь отображаются учебные и демо-задания. XP и награды подтверждаются сервером после проверки. Не изменяйте localStorage для получения наград.",
+            features: [
+                "Серверная верификация: Начисление XP и наград подтверждается на стороне сервера.",
+                "Учебные миссии: Безопасные практические задания для освоения инструментов терминала.",
+                "Защита хранилища: Любые ручные изменения localStorage отклоняются системой безопасности."
             ]
         }
     },
@@ -354,6 +453,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Kelebne kwizy: Sprawdzanie wiedzy z nagrodami w postaci punktów i osiągnięć.",
                 "NFT ukończenia: Symulowana odznaka ekspercka przyznawana po zaliczeniu egzaminu."
             ]
+        },
+        ru: {
+            title: "Крипто Академия",
+            description: "Образовательная программа с видеоуроками, интерактивными тестами и тактическими тренажерами.",
+            features: [
+                "Два уровня подготовки: Разделение на базовую безопасность для новичков и PRO Smart Money (SMC).",
+                "Интерактивные квизы: Мгновенная проверка знаний с наградой +50 XP.",
+                "Мультиязычность: Доступ к проверенным материалам на украинском, английском и русском языках."
+            ]
         }
     },
     portfolio_audit: {
@@ -382,6 +490,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Ocena koncentracji: Monitoruje, czy salda nie są nadmiernie zależne od jednego instrumentu.",
                 "Indeks zmienności: Wylicza statystyczne prawdopodobieństwo obsunięcia kapitału.",
                 "Wskazówki obronne: Sugestie redywersyfikacji i przenoszenia zysków do stablecoinów."
+            ]
+        },
+        ru: {
+            title: "ИИ-Аудитор Портфеля",
+            description: "Аналитический сканер структуры портфеля на предмет концентрации рисков и волатильности.",
+            features: [
+                "Риск концентрации: Предупреждает о чрезмерной доле одного актива в портфеле.",
+                "Оценка волатильности: Расчет вероятных колебаний на основе исторической дисперсии.",
+                "Рекомендации балансировки: Подсказки по диверсификации и управлению риском."
             ]
         }
     },
@@ -412,6 +529,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Aktualizacje na żywo: Płynne notowania rynkowe zasilane przez Binance WebSockets.",
                 "Koordynacja dotykowa: Precyzyjne badanie poziomów wsparcia i oporu pod kursorem."
             ]
+        },
+        ru: {
+            title: "Интерактивный График",
+            description: "Динамический график движения цены с техническими индикаторами и уровнями.",
+            features: [
+                "Режимы отображения: Переключение между японскими свечами и линейным графиком.",
+                "Потоковые котировки: Обновление цен в реальном времени через Binance WebSockets.",
+                "Сенсорная навигация: Удобное масштабирование и просмотр исторических экстремумов."
+            ]
         }
     },
     asset_orderbook: {
@@ -440,6 +566,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Zlecenia Ask (Czerwone): Strona podażowa oczekująca na realizację po danych cenach.",
                 "Zlecenia Bid (Zielone): Zgromadzone wolumeny wspierające spadek ceny.",
                 "Spread: Błyskawiczne obliczenie marży pomiędzy najlepszą ofertą kupna a sprzedaży."
+            ]
+        },
+        ru: {
+            title: "Книга Заявок (Стакан)",
+            description: "Визуализация глубины рыночных заявок на покупку (Bid) и продажу (Ask).",
+            features: [
+                "Стена продаж (Ask): Лимитные ордера продавцов на ближайших уровнях сопротивления.",
+                "Стена покупок (Bid): Спрос покупателей, формирующий локальную поддержку цены.",
+                "Рыночный спред: Расчет разницы между лучшей ценой покупки и продажи."
             ]
         }
     },
@@ -470,6 +605,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Skaner anomalii: Detekcja nienaturalnie nagłych ruchów kapitałowych (pump/dump).",
                 "Wibracja haptic: Fizyczny alarm urządzenia gwarantujący przyciągnięcie uwagi."
             ]
+        },
+        ru: {
+            title: "Сторожевой Монитор (Watchdog)",
+            description: "Система уведомлений о достижении целевых уровней цены и всплесках волатильности.",
+            features: [
+                "Целевые уровни: Срабатывание оповещения при пересечении заданной вами цены.",
+                "Сканер импульсов: Фиксация резких рыночных движений и аномальных объемов.",
+                "Тактильный сигнал: Мгновенный виброотклик устройства при срабатывании триггера."
+            ]
         }
     },
     asset_backtest: {
@@ -498,6 +642,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Okres testowy: Sprawdzenie założeń w realnych bessach i hossach historycznych.",
                 "Kluczowe wskaźniki: Szczegółowy współczynnik Sharpe'a, maksymalne obsunięcie (Drawdown) i zysk netto.",
                 "Wykres porównawczy: Czytelne zestawienie Twojej taktyki z klasycznym trzymaniem aktywa (Buy & Hold)."
+            ]
+        },
+        ru: {
+            title: "Ретро-Тестер Стратегий",
+            description: "Исторический симулятор для проверки торговых правил на прошлых рыночных циклах.",
+            features: [
+                "Исторический диапазон: Тестирование стратегий на бычьих и медвежьих фазах рынка.",
+                "Метрики эффективности: Оценка соотношения риска и доходности, просадки и результата.",
+                "Кривые доходности: Наглядное сравнение стратегии со сценарием Buy & Hold."
             ]
         }
     },
@@ -528,6 +681,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Stożek rozkładu: Wizualizacja zakresów prawdopodobnego zachowania kursu w nadchodzącym czasie.",
                 "Weryfikacja Google Search: Wykorzystuje najświeższe fakty newsowe do kalibracji parametrów modelu."
             ]
+        },
+        ru: {
+            title: "Нейропрогнозирование Цен",
+            description: "Вероятностная модель Монте-Карло для построения возможных сценариев движения цены.",
+            features: [
+                "Траектории Монте-Карло: Моделирование множества сценариев на базе исторической волатильности.",
+                "Конус вероятности: Визуальный диапазон наиболее вероятного колебания курса.",
+                "Контекстная калибровка: Учет рыночного фона для оценки рисков сценария."
+            ]
         }
     },
     ai_market_summary: {
@@ -556,6 +718,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Status danych: Etykiety dokładnie odzwierciedlają czy dane są LIVE, DELAYED czy STALE.",
                 "Kontekst analityczny: Informacje służą celom edukacyjnym, a nie stanowią gwarancji zysku.",
                 "Transparentność: Regularnie weryfikuj czas ostatniej aktualizacji i źródła notowań."
+            ]
+        },
+        ru: {
+            title: "AI Market Insight",
+            description: "Этот блок кратко объясняет рыночные сигналы и тренды. Данные могут быть LIVE, DELAYED или STALE — проверяйте статус и время последнего обновления. Это аналитическая информация, а не гарантия прибыли.",
+            features: [
+                "Гигиена статусов: Индикаторы четко показывают состояние данных: LIVE, DELAYED или STALE.",
+                "Аналитический контекст: Сводка создана для обзора рынка, а не как финансовая рекомендация.",
+                "Прозрачность данных: Всегда сверяйте время последнего обновления и источник котировок."
             ]
         }
     },
@@ -586,6 +757,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Metryka XP: Punkty doświadczenia zdobywane za korzystanie z terminala, questy i naukę.",
                 "Mnożniki rang: Posiadacze poziomów WHALE i PRO otrzymują dodatkowe bonusy punktowe."
             ]
+        },
+        ru: {
+            title: "Таблица Лидеров",
+            description: "Рейтинг участников сообщества по накопленному опыту (XP) и выполненным учебным миссиям.",
+            features: [
+                "Подиум лидеров: Отображает самых активных участников терминала и Академии.",
+                "Метрика XP: Баллы опыта начисляются за обучение, квизы и ежедневную практику.",
+                "Бонусы уровней: Подписчики PRO и WHALE получают повышенные коэффициенты прогресса."
+            ]
         }
     },
     syndicate_hq: {
@@ -614,6 +794,15 @@ export const EXPLANATIONS: Record<string, Record<'en' | 'ua' | 'pl', HelpExplana
                 "Protokół Lustrzany: Synchronizacja zagrań taktycznych z doświadczonymi traderami.",
                 "Przejrzysty Audyt: Weryfikowalne historyczne wyniki skuteczności dla każdego syndykatu.",
                 "Zarządzanie Ryzykiem: Automatyczne limity obronne i zlecenia Stop-Loss dla kopiowanych pozycji."
+            ]
+        },
+        ru: {
+            title: "Штаб Синдиката",
+            description: "Модуль демо-симуляции копирования торговых стратегий и анализа коллективных сетапов.",
+            features: [
+                "Демо-зеркалирование: Тестирование стратегий опытных участников в безопасном виртуальном режиме.",
+                "Прозрачная статистика: Исторические показатели риска и доходности по каждому пулу.",
+                "Контроль рисков: Обязательные параметры Stop-Loss и ограничения размера позиции."
             ]
         }
     }

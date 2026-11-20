@@ -22,12 +22,16 @@ interface HelpIndicatorProps {
 export const HelpIndicator: React.FC<HelpIndicatorProps> = ({ id, className = '' }) => {
     const [isOpen, setIsOpen] = useState(false);
     const btnRef = useRef<HTMLButtonElement>(null);
-    const { settings } = useStore();
+    const { settings, updateSettings, closeModal } = useStore();
 
     // Determine current language, fallback to English
     const rawLang = settings.language || 'en';
-    const lang: 'en' | 'ua' | 'pl' = (rawLang === 'ua' || rawLang === 'pl' || rawLang === 'en') 
-        ? rawLang 
+    const lang: 'en' | 'ua' | 'pl' | 'ru' = (rawLang === 'uk' || (rawLang as string) === 'ua')
+        ? 'ua'
+        : rawLang === 'pl'
+        ? 'pl'
+        : rawLang === 'ru'
+        ? 'ru'
         : 'en';
 
     const item = EXPLANATIONS[id]?.[lang] || EXPLANATIONS[id]?.['en'];
@@ -39,8 +43,16 @@ export const HelpIndicator: React.FC<HelpIndicatorProps> = ({ id, className = ''
             }
         };
         modalListeners.add(listener);
+
+        const handleGlobalClose = () => {
+            activeHelpModalId = null;
+            setIsOpen(false);
+        };
+        window.addEventListener('stork_close_help_modals', handleGlobalClose);
+
         return () => {
             modalListeners.delete(listener);
+            window.removeEventListener('stork_close_help_modals', handleGlobalClose);
         };
     }, [id]);
 
@@ -50,7 +62,16 @@ export const HelpIndicator: React.FC<HelpIndicatorProps> = ({ id, className = ''
 
     const handleOpen = (e: React.MouseEvent) => {
         e.stopPropagation();
-        // Immediately close any other open dialog before opening this one
+
+        // Ensure onboarding tour or other local overlays cannot coexist with InfoModal
+        if (!settings.onboardingComplete) {
+            updateSettings({ onboardingComplete: true });
+        }
+        try {
+            window.dispatchEvent(new CustomEvent('stork_close_local_modals', { detail: { helpId: id } }));
+        } catch {}
+
+        // Immediately close any other open help dialog before opening this one
         activeHelpModalId = id;
         modalListeners.forEach(listener => listener(id));
 
@@ -122,3 +143,4 @@ export const HelpIndicator: React.FC<HelpIndicatorProps> = ({ id, className = ''
         </>
     );
 };
+

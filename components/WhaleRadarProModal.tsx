@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { RadarIcon, ShieldIcon, ActivityIcon, BotIcon, ChevronRightIcon, SparklesIcon, FilterIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
 import { getTranslation } from '../utils/translations';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface WhaleRadarProModalProps {
     onClose: () => void;
@@ -12,6 +13,7 @@ interface WhaleRadarProModalProps {
 export const WhaleRadarProModal: React.FC<WhaleRadarProModalProps> = ({ onClose }) => {
     const { settings, showToast, grantXp } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
+    useScrollLock(true);
 
     const [minThresholdUsd, setMinThresholdUsd] = useState<number>(100000);
     const [selectedAsset, setSelectedAsset] = useState<string>('ALL');
@@ -95,7 +97,7 @@ export const WhaleRadarProModal: React.FC<WhaleRadarProModalProps> = ({ onClose 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 overflow-y-auto"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
 
@@ -103,7 +105,7 @@ export const WhaleRadarProModal: React.FC<WhaleRadarProModalProps> = ({ onClose 
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="whale-radar-title"
-                className="relative z-10 w-full max-w-xl bg-brand-bg border border-brand-purple/40 rounded-[2.5rem] overflow-hidden shadow-[0_0_60px_rgba(168,85,247,0.25)] my-auto max-h-[92vh] flex flex-col"
+                className="relative z-elevated w-full max-w-xl bg-brand-bg border border-brand-purple/40 rounded-[2.5rem] overflow-hidden shadow-[0_0_60px_rgba(168,85,247,0.25)] my-auto max-h-[92vh] flex flex-col"
             >
                 {/* Header */}
                 <div className="p-6 bg-gradient-to-b from-brand-purple/20 via-brand-card to-brand-bg border-b border-white/10 relative shrink-0">

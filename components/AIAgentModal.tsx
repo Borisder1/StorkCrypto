@@ -8,6 +8,7 @@ import { triggerHaptic } from '../utils/haptics';
 import { getAIAgentAnalysis } from '../services/geminiService';
 import Skeleton from './Skeleton';
 import { HelpIndicator } from './HelpIndicator';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface AIAgentModalProps {
     onClose: () => void;
@@ -21,8 +22,9 @@ const AIAgentModal: React.FC<AIAgentModalProps> = ({ onClose }) => {
     const [analysis, setAnalysis] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
+    useScrollLock(true);
+
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 onClose();
@@ -30,7 +32,6 @@ const AIAgentModal: React.FC<AIAgentModalProps> = ({ onClose }) => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => { 
-            document.body.style.overflow = 'unset'; 
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [onClose]);
@@ -67,12 +68,12 @@ const AIAgentModal: React.FC<AIAgentModalProps> = ({ onClose }) => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[300] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
             {/* Header */}
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
@@ -91,7 +92,7 @@ const AIAgentModal: React.FC<AIAgentModalProps> = ({ onClose }) => {
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-6 pb-32 relative z-10">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-6 pb-32 relative z-elevated">
                 
                 {/* Agent Selection */}
                 <div className="grid grid-cols-1 gap-3">

@@ -130,7 +130,10 @@ if (!rootElement) {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const registration of registrations) {
-      registration.unregister();
+      const scriptUrl = registration.active?.scriptURL || registration.installing?.scriptURL || registration.waiting?.scriptURL || '';
+      if (import.meta.env.DEV || scriptUrl.includes('dev-sw.js')) {
+        registration.unregister();
+      }
     }
   }).catch(() => {});
 }

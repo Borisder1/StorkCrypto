@@ -21,7 +21,7 @@ const ScannerListItem = React.memo(({ coin, onAssetClick, style, isAlpha, t }: {
             <div className={`relative overflow-hidden rounded-xl h-[80px] transition-all cursor-pointer active:scale-[0.98] group ${isAlpha ? 'bg-brand-purple/10 backdrop-blur-md border-l-2 border-l-brand-purple border-y border-r border-white/10 shadow-[0_4px_15px_rgba(189,0,255,0.1)]' : 'bg-[#0a0f1e]/40 backdrop-blur-md border-b border-white/10 hover:bg-white/10 shadow-lg'}`}>
                 <div className="absolute inset-0 bg-gradient-to-r from-brand-cyan/0 via-brand-cyan/5 to-brand-cyan/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 pointer-events-none"></div>
 
-                <div className="relative z-10 flex items-center justify-between p-3 h-full">
+                <div className="relative z-elevated flex items-center justify-between p-3 h-full">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-lg bg-black/40 flex items-center justify-center p-1.5 border border-white/5 group-hover:border-white/20 transition-colors">
                             <img 
@@ -97,6 +97,14 @@ const ScannerModal: React.FC<ScannerModalProps> = ({ onClose }) => {
         } catch (e) {} finally { setScanning(false); }
     };
 
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
+
     useEffect(() => { performScan(); }, [activeTab]);
 
     const filteredData = useMemo(() => {
@@ -111,25 +119,29 @@ const ScannerModal: React.FC<ScannerModalProps> = ({ onClose }) => {
 
     return (
         <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="scanner-screen-title"
             initial={{ opacity: 0, x: '100%' }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[120] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
+                        aria-label="Закрити сканер"
                         className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 active:scale-90 transition-all shadow-lg"
                     >
                         <ChevronRightIcon className="w-5 h-5 rotate-180" />
                     </button>
                     <div>
                         <div className="flex items-center gap-1.55">
-                            <h1 className="font-orbitron text-lg font-black text-white tracking-widest uppercase">{t('scanner.v8')}</h1>
+                            <h1 id="scanner-screen-title" className="font-orbitron text-lg font-black text-white tracking-widest uppercase">{t('scanner.v8')}</h1>
                             <HelpIndicator id="market_scanner" />
                         </div>
                         <p className="text-[8px] text-brand-cyan font-mono animate-pulse uppercase">{t('scanner.grid_online')}</p>
@@ -154,7 +166,7 @@ const ScannerModal: React.FC<ScannerModalProps> = ({ onClose }) => {
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar relative z-10 p-4 space-y-6 pb-32">
+            <div className="flex-1 overflow-y-auto custom-scrollbar relative z-elevated p-4 space-y-6 pb-32">
                 <UpgradeBanner />
                 
                 <div className="flex gap-2 bg-black/40 p-1.5 rounded-2xl border border-white/5 shadow-inner shrink-0">

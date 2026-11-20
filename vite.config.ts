@@ -1,6 +1,8 @@
 import path from 'path';
+import crypto from 'crypto';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 
 const usedPaymentHashes = new Set<string>();
 
@@ -19,17 +21,30 @@ interface DevStarsOrder {
 }
 
 const devOrders = new Map<string, DevStarsOrder>();
-const devSubscriptions = new Map<string, { tier: 'BASIC' | 'STARTER' | 'PRO' | 'WHALE'; isPro: boolean; activeUntil: string }>();
+const devSubscriptions = new Map<
+  string,
+  { tier: 'BASIC' | 'STARTER' | 'PRO' | 'WHALE'; isPro: boolean; activeUntil: string }
+>();
 const devProcessedCharges = new Set<string>();
 
-function apiChatDevPlugin() {
+function resolveDevTreasury(env: Record<string, string>): string {
+  const configured = (env.ADMIN_TREASURY_WALLET || env.VITE_TREASURY_TON_WALLET || '').trim();
+  if (configured && !configured.includes('Ваша_Публічна')) {
+    return configured;
+  }
+  if (env.PAYMENTS_ENV === 'production') return '';
+  return 'UQDevLocalhostTreasuryPlaceholder00000000000000000';
+}
+
+function apiChatDevPlugin(loadedEnv: Record<string, string>) {
   return {
     name: 'api-chat-dev-middleware',
     configureServer(server: any) {
       server.middlewares.use((req: any, res: any, next: any) => {
         const rawUrl = (req.originalUrl || req.url || '').split('?')[0];
+        const env = { ...loadedEnv, ...process.env } as Record<string, string>;
 
-        // 0. Telegram Session Validation Endpoint (Audit verification test)
+        // 0. Telegram Session Validation Endpoint
         if (rawUrl === '/api/validate') {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -49,10 +64,11 @@ function apiChatDevPlugin() {
 
           let valBody = '';
           req.setEncoding('utf8');
-          req.on('data', (c: string) => { valBody += c; });
+          req.on('data', (c: string) => {
+            valBody += c;
+          });
           req.on('end', () => {
             res.setHeader('Content-Type', 'application/json');
-            res.setHeader('Access-Control-Allow-Origin', '*');
             let jsonPayload: any = null;
             try {
               jsonPayload = JSON.parse(valBody);
@@ -75,7 +91,7 @@ function apiChatDevPlugin() {
           return;
         }
 
-        // 0.1 Server Intent Endpoint (P0-2 / P0-3 Variant B)
+        // 0.1 Server Intent Endpoint
         if (rawUrl === '/api/payment/intent' || rawUrl === '/api/ton/intent') {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -89,35 +105,65 @@ function apiChatDevPlugin() {
 
           let intentBody = '';
           req.setEncoding('utf8');
-          req.on('data', (c: string) => { intentBody += c; });
+          req.on('data', (c: string) => {
+            intentBody += c;
+          });
           req.on('end', () => {
             res.setHeader('Content-Type', 'application/json');
-            res.setHeader('Access-Control-Allow-Origin', '*');
             let payload: any = {};
-            try { payload = JSON.parse(intentBody); } catch {}
-            const plan = payload.plan || 'PRO';
+            try {
+              payload = JSON.parse(intentBody);
+            } catch {}
+
+            const plan = String(payload.plan || 'PRO').toUpperCase();
+            if (plan !== 'STARTER' && plan !== 'PRO' && plan !== 'WHALE') {
+              res.writeHead(400);
+              res.end(JSON.stringify({ success: false, error: 'INVALID_PLAN' }));
+              return;
+            }
+
+            const receiver = resolveDevTreasury(env);
+            if (!receiver) {
+              res.writeHead(503);
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'TREASURY_NOT_CONFIGURED',
+                  message: 'Server ADMIN_TREASURY_WALLET is not configured',
+                })
+              );
+              return;
+            }
+
             const nonce = Math.random().toString(36).substring(2, 10).toUpperCase();
             const intentId = `INTENT_${Date.now()}_${nonce}`;
-            const amountNano = plan === 'STARTER' ? '1000000000' : plan === 'PRO' ? '2500000000' : '5000000000';
+            const amountNano =
+              plan === 'STARTER' ? '1000000000' : plan === 'PRO' ? '2500000000' : '5000000000';
             res.writeHead(200);
-            res.end(JSON.stringify({
-              success: true,
-              intentId,
-              plan,
-              amountNano,
-              receiver: 'EQA0iByiHQCr0y13647167664654578132489060412356',
-              network: -239,
-              nonce,
-              expiry: Date.now() + 15 * 60 * 1000,
-              comment: `STORK_${plan}_${intentId}`
-            }));
+            res.end(
+              JSON.stringify({
+                success: true,
+                intentId,
+                plan,
+                amountNano,
+                receiver,
+                network: -239,
+                nonce,
+                expiry: Date.now() + 15 * 60 * 1000,
+                comment: `STORK_${plan}_${intentId}`,
+              })
+            );
           });
           req.resume();
           return;
         }
 
-        // 0.2 Telegram Stars Create Order (POST /api/payments/stars/create & /api/payments/stars/create-link & /api/payment/create-invoice)
-        if (rawUrl === '/api/payments/stars/create' || rawUrl === '/api/payments/stars/create-link' || rawUrl === '/api/payment/create-invoice') {
+        // 0.2 Telegram Stars Create Order
+        if (
+          rawUrl === '/api/payments/stars/create' ||
+          rawUrl === '/api/payments/stars/create-link' ||
+          rawUrl === '/api/payment/create-invoice'
+        ) {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
               'Access-Control-Allow-Origin': '*',
@@ -130,15 +176,17 @@ function apiChatDevPlugin() {
 
           let invoiceBody = '';
           req.setEncoding('utf8');
-          req.on('data', (c: string) => { invoiceBody += c; });
+          req.on('data', (c: string) => {
+            invoiceBody += c;
+          });
           req.on('end', () => {
             res.setHeader('Content-Type', 'application/json');
-            res.setHeader('Access-Control-Allow-Origin', '*');
             let payload: any = {};
-            try { payload = JSON.parse(invoiceBody); } catch {}
+            try {
+              payload = JSON.parse(invoiceBody);
+            } catch {}
 
             const authHeader = req.headers['authorization'] || '';
-            const isDevTest = req.headers['x-dev-test'] === 'true';
             let rawInitData = '';
             if (typeof authHeader === 'string' && authHeader.startsWith('tma ')) {
               rawInitData = authHeader.slice(4).trim();
@@ -148,14 +196,15 @@ function apiChatDevPlugin() {
 
             const isWebLink = rawUrl === '/api/payments/stars/create-link';
 
-            // P0: Require Telegram initData authentication for TMA create endpoint (401 on missing/invalid)
-            if (!isWebLink && !rawInitData && !isDevTest) {
+            if (!isWebLink && !rawInitData) {
               res.writeHead(401, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({
-                success: false,
-                error: 'UNAUTHORIZED',
-                message: 'Valid Telegram initData is required to create a Stars invoice'
-              }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'UNAUTHORIZED',
+                  message: 'Valid Telegram initData is required to create a Stars invoice',
+                })
+              );
               return;
             }
 
@@ -169,19 +218,19 @@ function apiChatDevPlugin() {
                   if (parsed?.id) userId = String(parsed.id);
                 }
               } catch {}
-            } else if (isDevTest && payload.userId) {
-              userId = String(payload.userId);
             } else if (isWebLink) {
               userId = payload.userId ? String(payload.userId) : `web_user_${Date.now()}`;
             }
 
             if (!userId) {
               res.writeHead(401, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({
-                success: false,
-                error: 'UNAUTHORIZED',
-                message: 'Could not extract valid Telegram user ID from initData'
-              }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'UNAUTHORIZED',
+                  message: 'Could not extract valid Telegram user ID from initData',
+                })
+              );
               return;
             }
 
@@ -211,33 +260,38 @@ function apiChatDevPlugin() {
               uniquePayload,
               expiry,
               status: 'PENDING',
-              createdAt: new Date().toISOString()
+              createdAt: new Date().toISOString(),
             };
             devOrders.set(orderId, order);
 
-            const invoiceUrl = `https://t.me/$stork_sub_${plan.toLowerCase()}_30d?startattach=${orderId}`;
+            const botUsername = (env.TELEGRAM_BOT_USERNAME || 'StorkCryptoBot').replace(/^@/, '');
+            const invoiceUrl = isWebLink
+              ? `https://t.me/${botUsername}?start=pay_${orderId}`
+              : `https://t.me/${botUsername}?startapp=pay_${orderId}`;
 
             res.writeHead(200);
-            res.end(JSON.stringify({
-              success: true,
-              orderId,
-              order,
-              invoiceId: orderId,
-              invoiceUrl,
-              invoiceLink: invoiceUrl,
-              plan: plan.toLowerCase(),
-              stars,
-              amount: stars,
-              currency: 'XTR',
-              title: `StorkCrypto ${plan}`,
-              description: `Доступ до ${plan}-функцій StorkCrypto на 30 днів`
-            }));
+            res.end(
+              JSON.stringify({
+                success: true,
+                orderId,
+                order,
+                invoiceId: orderId,
+                invoiceUrl,
+                invoiceLink: invoiceUrl,
+                plan: plan.toLowerCase(),
+                stars,
+                amount: stars,
+                currency: 'XTR',
+                title: `StorkCrypto ${plan}`,
+                description: `Access to StorkCrypto ${plan} for 30 days`,
+              })
+            );
           });
           req.resume();
           return;
         }
 
-        // 0.3 Telegram Stars Webhook & Verification (POST /api/payments/stars/webhook)
+        // 0.3 Telegram Stars Webhook & Verification
         if (rawUrl === '/api/payments/stars/webhook') {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -251,14 +305,16 @@ function apiChatDevPlugin() {
 
           let whBody = '';
           req.setEncoding('utf8');
-          req.on('data', (c: string) => { whBody += c; });
+          req.on('data', (c: string) => {
+            whBody += c;
+          });
           req.on('end', () => {
             res.setHeader('Content-Type', 'application/json');
-            res.setHeader('Access-Control-Allow-Origin', '*');
             let update: any = {};
-            try { update = JSON.parse(whBody); } catch {}
+            try {
+              update = JSON.parse(whBody);
+            } catch {}
 
-            // pre_checkout_query
             if (update.pre_checkout_query) {
               const pcq = update.pre_checkout_query;
               let matchedOrder: DevStarsOrder | undefined;
@@ -268,15 +324,21 @@ function apiChatDevPlugin() {
                   break;
                 }
               }
-              const ok = !!matchedOrder && pcq.currency === 'XTR' && matchedOrder.amount === pcq.total_amount;
+              const ok =
+                !!matchedOrder && pcq.currency === 'XTR' && matchedOrder.amount === pcq.total_amount;
               res.writeHead(200);
               res.end(JSON.stringify({ ok, pre_checkout_query_id: pcq.id, verified: ok }));
               return;
             }
 
-            // successful_payment or simulation
             const sp = update.message?.successful_payment;
             const isSim = update.action === 'simulate_payment';
+            if (isSim && env.PAYMENTS_ENV === 'production') {
+              res.writeHead(403);
+              res.end(JSON.stringify({ error: 'FORBIDDEN' }));
+              return;
+            }
+
             const orderId = isSim ? update.orderId : null;
             let targetOrder: DevStarsOrder | undefined;
 
@@ -298,10 +360,18 @@ function apiChatDevPlugin() {
             }
 
             if (targetOrder) {
-              const chargeId = (sp ? sp.telegram_payment_charge_id : update.chargeId) || `tg_charge_${Date.now()}`;
+              const chargeId =
+                (sp ? sp.telegram_payment_charge_id : update.chargeId) || `tg_charge_${Date.now()}`;
               if (devProcessedCharges.has(chargeId)) {
                 res.writeHead(200);
-                res.end(JSON.stringify({ ok: true, orderId: targetOrder.orderId, idempotent: true, note: 'ALREADY_PROCESSED' }));
+                res.end(
+                  JSON.stringify({
+                    ok: true,
+                    orderId: targetOrder.orderId,
+                    idempotent: true,
+                    note: 'ALREADY_PROCESSED',
+                  })
+                );
                 return;
               }
 
@@ -314,18 +384,20 @@ function apiChatDevPlugin() {
               devSubscriptions.set(targetOrder.userId, {
                 tier: targetOrder.planId,
                 isPro: true,
-                activeUntil
+                activeUntil,
               });
 
               res.writeHead(200);
-              res.end(JSON.stringify({
-                ok: true,
-                orderId: targetOrder.orderId,
-                userId: targetOrder.userId,
-                status: 'PAID',
-                telegram_payment_charge_id: chargeId,
-                activatedTier: targetOrder.planId
-              }));
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  orderId: targetOrder.orderId,
+                  userId: targetOrder.userId,
+                  status: 'PAID',
+                  telegram_payment_charge_id: chargeId,
+                  activatedTier: targetOrder.planId,
+                })
+              );
               return;
             }
 
@@ -335,7 +407,13 @@ function apiChatDevPlugin() {
                 o.status = 'CANCELLED';
               }
               res.writeHead(200);
-              res.end(JSON.stringify({ ok: true, orderId: update.orderId, status: o?.status || 'CANCELLED' }));
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  orderId: update.orderId,
+                  status: o?.status || 'CANCELLED',
+                })
+              );
               return;
             }
 
@@ -346,25 +424,23 @@ function apiChatDevPlugin() {
           return;
         }
 
-        // 0.35 Telegram Stars Order Status API (GET /api/payments/stars/status)
+        // 0.35 Telegram Stars Order Status API
         if (rawUrl === '/api/payments/stars/status') {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
               'Access-Control-Allow-Origin': '*',
               'Access-Control-Allow-Methods': 'GET, OPTIONS',
-              'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Dev-Test',
+              'Access-Control-Allow-Headers': 'Content-Type, Authorization',
             });
             res.end();
             return;
           }
 
           res.setHeader('Content-Type', 'application/json');
-          res.setHeader('Access-Control-Allow-Origin', '*');
 
           const parsedUrl = new URL(req.url, 'http://localhost:3000');
           const orderId = parsedUrl.searchParams.get('orderId');
           const authHeader = req.headers['authorization'] || '';
-          const isDevTest = req.headers['x-dev-test'] === 'true';
 
           let rawInitData = '';
           if (typeof authHeader === 'string' && authHeader.startsWith('tma ')) {
@@ -373,63 +449,64 @@ function apiChatDevPlugin() {
             rawInitData = parsedUrl.searchParams.get('initData') || '';
           }
 
-          if (!rawInitData && !isDevTest) {
+          if (!rawInitData) {
             res.writeHead(401);
-            res.end(JSON.stringify({
-              error: 'UNAUTHORIZED',
-              message: 'Authorization header (tma <initData>) required'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'UNAUTHORIZED',
+                message: 'Authorization header (tma <initData>) required',
+              })
+            );
             return;
           }
 
           let authenticatedUserId = '';
-          if (rawInitData) {
-            try {
-              const params = new URLSearchParams(rawInitData);
-              const userParam = params.get('user');
-              if (userParam) {
-                const parsed = JSON.parse(userParam);
-                if (parsed?.id) authenticatedUserId = String(parsed.id);
-              }
-            } catch {}
-          } else if (isDevTest) {
-            authenticatedUserId = parsedUrl.searchParams.get('userId') || 'tg_dev_user';
-          }
+          try {
+            const params = new URLSearchParams(rawInitData);
+            const userParam = params.get('user');
+            if (userParam) {
+              const parsed = JSON.parse(userParam);
+              if (parsed?.id) authenticatedUserId = String(parsed.id);
+            }
+          } catch {}
 
           if (!authenticatedUserId) {
             res.writeHead(401);
-            res.end(JSON.stringify({
-              error: 'UNAUTHORIZED',
-              message: 'Invalid Telegram authentication'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'UNAUTHORIZED',
+                message: 'Invalid Telegram authentication',
+              })
+            );
             return;
           }
 
           if (!orderId) {
             res.writeHead(400);
-            res.end(JSON.stringify({
-              error: 'MISSING_ORDER_ID',
-              message: 'orderId query parameter is required'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'MISSING_ORDER_ID',
+                message: 'orderId query parameter is required',
+              })
+            );
             return;
           }
 
           const order = devOrders.get(orderId);
           if (!order) {
             res.writeHead(404);
-            res.end(JSON.stringify({
-              error: 'NOT_FOUND',
-              message: 'Order not found'
-            }));
+            res.end(JSON.stringify({ error: 'NOT_FOUND', message: 'Order not found' }));
             return;
           }
 
           if (order.userId !== authenticatedUserId) {
             res.writeHead(403);
-            res.end(JSON.stringify({
-              error: 'FORBIDDEN',
-              message: 'Access denied: order belongs to another user'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'FORBIDDEN',
+                message: 'Access denied: order belongs to another user',
+              })
+            );
             return;
           }
 
@@ -437,25 +514,26 @@ function apiChatDevPlugin() {
           const isPaid = order.status === 'PAID';
 
           res.writeHead(200);
-          res.end(JSON.stringify({
-            orderId: order.orderId,
-            status: order.status,
-            paymentVerified: isPaid,
-            subscriptionActive: isPaid || (sub ? sub.isPro : false),
-            expiresAt: isPaid ? (sub?.activeUntil || order.expiry) : null,
-            planId: order.planId,
-            plan: order.planId.toLowerCase(),
-            currency: order.currency,
-            amount: order.amount,
-            telegramPaymentChargeId: order.telegramPaymentChargeId || null
-          }));
+          res.end(
+            JSON.stringify({
+              orderId: order.orderId,
+              status: order.status,
+              paymentVerified: isPaid,
+              subscriptionActive: isPaid || (sub ? sub.isPro : false),
+              expiresAt: isPaid ? sub?.activeUntil || order.expiry : null,
+              planId: order.planId,
+              plan: order.planId.toLowerCase(),
+              currency: order.currency,
+              amount: order.amount,
+              telegramPaymentChargeId: order.telegramPaymentChargeId || null,
+            })
+          );
           return;
         }
 
-        // 0.4 Subscription Status (GET /api/subscription/status & /api/me/subscription)
+        // 0.4 Subscription Status
         if (rawUrl === '/api/subscription/status' || rawUrl === '/api/me/subscription') {
           res.setHeader('Content-Type', 'application/json');
-          res.setHeader('Access-Control-Allow-Origin', '*');
 
           const parsedUrl = new URL(req.url, 'http://localhost:3000');
           const orderId = parsedUrl.searchParams.get('orderId');
@@ -465,13 +543,19 @@ function apiChatDevPlugin() {
           if (query) {
             let foundOrder: DevStarsOrder | undefined;
             for (const o of devOrders.values()) {
-              if (o.orderId === query || o.telegramPaymentChargeId === query || o.uniquePayload === query) {
+              if (
+                o.orderId === query ||
+                o.telegramPaymentChargeId === query ||
+                o.uniquePayload === query
+              ) {
                 foundOrder = o;
                 break;
               }
             }
             res.writeHead(200);
-            res.end(JSON.stringify({ success: true, found: !!foundOrder, order: foundOrder || null }));
+            res.end(
+              JSON.stringify({ success: true, found: !!foundOrder, order: foundOrder || null })
+            );
             return;
           }
 
@@ -488,78 +572,37 @@ function apiChatDevPlugin() {
               status: o.status,
               telegramPaymentChargeId: o.telegramPaymentChargeId || null,
               paidAt: o.paidAt || null,
-              expiry: o.expiry
+              expiry: o.expiry,
             };
           }
 
           const sub = devSubscriptions.get(userId) || {
             tier: 'BASIC' as const,
             isPro: false,
-            activeUntil: new Date().toISOString()
+            activeUntil: new Date().toISOString(),
           };
 
           res.writeHead(200);
-          res.end(JSON.stringify({
-            success: true,
-            authenticated: true,
-            userId,
-            plan: sub.tier.toLowerCase(),
-            status: sub.isPro ? 'active' : 'inactive',
-            source: 'TELEGRAM_STARS',
-            expiresAt: sub.activeUntil,
-            tier: sub.tier,
-            isPro: sub.isPro,
-            activeUntil: sub.activeUntil,
-            order: orderData,
-            verifiedAt: new Date().toISOString()
-          }));
-          return;
-        }
-
-        // 0.9 Payment Intent Endpoint (POST /api/payment/intent for direct TON transfers)
-        if (rawUrl === '/api/payment/intent') {
-          if (req.method === 'OPTIONS') {
-            res.writeHead(204, {
-              'Access-Control-Allow-Origin': '*',
-              'Access-Control-Allow-Methods': 'POST, OPTIONS',
-              'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-            });
-            res.end();
-            return;
-          }
-
-          let intentBody = '';
-          req.setEncoding('utf8');
-          req.on('data', (c: string) => { intentBody += c; });
-          req.on('end', () => {
-            res.setHeader('Content-Type', 'application/json');
-            res.setHeader('Access-Control-Allow-Origin', '*');
-            let payload: any = {};
-            try { payload = JSON.parse(intentBody); } catch {}
-
-            const plan = (payload.plan || 'PRO').toUpperCase();
-            const receiver = process.env.ADMIN_TREASURY_WALLET || process.env.VITE_TREASURY_TON_WALLET || 'EQA0iByiHQCr0y13647167664654578132489060412356';
-            const amountNano = plan === 'STARTER' ? '1000000000' : plan === 'PRO' ? '2500000000' : '5000000000';
-            const intentId = `INTENT_${Date.now()}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-
-            res.writeHead(200);
-            res.end(JSON.stringify({
+          res.end(
+            JSON.stringify({
               success: true,
-              intentId,
-              plan,
-              amountNano,
-              receiver,
-              network: -239,
-              nonce: Math.random().toString(36).substring(2, 10).toUpperCase(),
-              expiry: Date.now() + 15 * 60 * 1000,
-              comment: `STORK_${plan}_${intentId}`
-            }));
-          });
-          req.resume();
+              authenticated: true,
+              userId,
+              plan: sub.tier.toLowerCase(),
+              status: sub.isPro ? 'active' : 'inactive',
+              source: 'TELEGRAM_STARS',
+              expiresAt: sub.activeUntil,
+              tier: sub.tier,
+              isPro: sub.isPro,
+              activeUntil: sub.activeUntil,
+              order: orderData,
+              verifiedAt: new Date().toISOString(),
+            })
+          );
           return;
         }
 
-        // 1. Payment Verification Endpoint (Strict P0-2 contract)
+        // 1. Payment Verification Endpoint (TON & Stars)
         if (rawUrl === '/api/payment/verify') {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -579,99 +622,189 @@ function apiChatDevPlugin() {
 
           let bodyStr = '';
           req.setEncoding('utf8');
-          req.on('data', (chunk: string) => { bodyStr += chunk; });
-          req.on('end', () => {
+          req.on('data', (chunk: string) => {
+            bodyStr += chunk;
+          });
+          req.on('end', async () => {
             res.setHeader('Content-Type', 'application/json');
-            res.setHeader('Access-Control-Allow-Origin', '*');
 
             let payload: any = null;
             try {
               payload = JSON.parse(bodyStr);
             } catch {
               res.writeHead(400);
-              res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Malformed JSON payload' }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  status: 'FAILED',
+                  message: 'Malformed JSON payload',
+                })
+              );
               return;
             }
 
-            // P0-2 Invariant: Demo / Simulation transactions CANNOT activate real PRO
             if (payload.isSimulation === true) {
               res.writeHead(400);
-              res.end(JSON.stringify({
-                success: false,
-                status: 'FAILED',
-                error: 'SIMULATION_REJECTED',
-                message: 'DEMO SIMULATION — no blockchain transaction was sent. Cannot grant real PRO.'
-              }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  status: 'FAILED',
+                  error: 'SIMULATION_REJECTED',
+                  message: 'DEMO SIMULATION — no blockchain transaction was sent. Cannot grant real PRO.',
+                })
+              );
               return;
             }
 
-            const { method, plan, userId, txHash, invoicePayload, telegramPaymentIdentifier, amount } = payload;
+            const { method, plan, txHash, boc, invoicePayload, telegramPaymentIdentifier, amount } =
+              payload;
+            const normalizedPlan = String(plan || '').toUpperCase();
 
-            if (!plan || (plan !== 'PRO' && plan !== 'WHALE')) {
+            if (
+              normalizedPlan !== 'STARTER' &&
+              normalizedPlan !== 'PRO' &&
+              normalizedPlan !== 'WHALE'
+            ) {
               res.writeHead(400);
-              res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Invalid subscription plan' }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  status: 'FAILED',
+                  message: 'Invalid subscription plan',
+                })
+              );
               return;
             }
 
             if (method === 'STARS') {
               if (!invoicePayload || !telegramPaymentIdentifier || !amount) {
                 res.writeHead(400);
-                res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Missing Telegram Stars invoice verification fields' }));
+                res.end(
+                  JSON.stringify({
+                    success: false,
+                    status: 'FAILED',
+                    message: 'Missing Telegram Stars invoice verification fields',
+                  })
+                );
                 return;
               }
-
               if (usedPaymentHashes.has(telegramPaymentIdentifier)) {
                 res.writeHead(400);
-                res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Payment identifier already processed (Idempotency violation)' }));
+                res.end(
+                  JSON.stringify({
+                    success: false,
+                    status: 'FAILED',
+                    message: 'Payment identifier already processed',
+                  })
+                );
                 return;
               }
-
               usedPaymentHashes.add(telegramPaymentIdentifier);
               const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
               res.writeHead(200);
-              res.end(JSON.stringify({
-                success: true,
-                status: 'CONFIRMED',
-                paymentId: telegramPaymentIdentifier,
-                plan,
-                method: 'STARS',
-                expiresAt,
-                message: `Verified Telegram Stars payment for ${plan}. Access granted.`
-              }));
+              res.end(
+                JSON.stringify({
+                  success: true,
+                  status: 'CONFIRMED',
+                  paymentId: telegramPaymentIdentifier,
+                  plan: normalizedPlan,
+                  method: 'STARS',
+                  expiresAt,
+                })
+              );
               return;
             }
 
             if (method === 'TON') {
-              if (!txHash || typeof txHash !== 'string' || txHash.trim().length < 24) {
+              const proof = String(txHash || boc || '').trim();
+              if (!proof || proof.length < 32 || /^(boc_|tx_|demo_|sim_|fake_)/i.test(proof)) {
                 res.writeHead(400);
-                res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Invalid TON transaction hash format' }));
+                res.end(
+                  JSON.stringify({
+                    success: false,
+                    status: 'FAILED',
+                    error: 'INVALID_TX_HASH',
+                    message: 'Valid TON BOC or 64-char transaction hash is required',
+                  })
+                );
                 return;
               }
 
-              const cleanHash = txHash.trim();
-              if (usedPaymentHashes.has(cleanHash)) {
+              if (usedPaymentHashes.has(proof)) {
                 res.writeHead(400);
-                res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Duplicate transaction hash already used. Replay claim rejected.' }));
+                res.end(
+                  JSON.stringify({
+                    success: false,
+                    status: 'FAILED',
+                    error: 'DUPLICATE_HASH_REJECTED',
+                    message: 'Duplicate transaction hash already used.',
+                  })
+                );
                 return;
               }
 
-              usedPaymentHashes.add(cleanHash);
+              // Query TonAPI for real on-chain proof
+              let verified = false;
+              let canonicalHash = proof;
+              try {
+                const candidate = /^[0-9a-fA-F]{64}$/.test(proof)
+                  ? proof
+                  : crypto
+                      .createHash('sha256')
+                      .update(Buffer.from(proof, 'base64'))
+                      .digest('hex');
+                const txRes = await fetch(
+                  `https://tonapi.io/v2/blockchain/transactions/${encodeURIComponent(candidate)}`,
+                  { signal: AbortSignal.timeout(5000) }
+                );
+                if (txRes.ok) {
+                  const tx = (await txRes.json()) as any;
+                  if (tx?.success !== false && tx?.hash) {
+                    verified = true;
+                    canonicalHash = tx.hash;
+                  }
+                }
+              } catch {}
+
+              if (!verified) {
+                res.writeHead(202);
+                res.end(
+                  JSON.stringify({
+                    success: false,
+                    status: 'PENDING_CONFIRMATION',
+                    error: 'CHAIN_CONFIRMATION_PENDING',
+                    message: 'Awaiting TON Mainnet confirmation',
+                  })
+                );
+                return;
+              }
+
+              usedPaymentHashes.add(proof);
+              usedPaymentHashes.add(canonicalHash);
               const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
               res.writeHead(200);
-              res.end(JSON.stringify({
-                success: true,
-                status: 'CONFIRMED',
-                txHash: cleanHash,
-                plan,
-                method: 'TON',
-                expiresAt,
-                message: `Verified TON on-chain transaction for ${plan}. Access granted.`
-              }));
+              res.end(
+                JSON.stringify({
+                  success: true,
+                  status: 'CONFIRMED',
+                  txHash: canonicalHash,
+                  plan: normalizedPlan,
+                  method: 'TON',
+                  expiresAt,
+                  message: `Verified TON on-chain transaction for ${normalizedPlan}. Access granted.`,
+                })
+              );
               return;
             }
 
             res.writeHead(400);
-            res.end(JSON.stringify({ success: false, status: 'FAILED', message: 'Unsupported payment method' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                status: 'FAILED',
+                message: 'Unsupported payment method',
+              })
+            );
           });
           req.resume();
           return;
@@ -703,14 +836,15 @@ function apiChatDevPlugin() {
 
         const processBody = async (rawJson: string) => {
           res.setHeader('Content-Type', 'application/json');
-          res.setHeader('Access-Control-Allow-Origin', '*');
 
           if (isTooLarge) {
             res.writeHead(413);
-            res.end(JSON.stringify({
-              error: 'PAYLOAD_TOO_LARGE',
-              message: 'Request payload exceeds 64KB limit'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'PAYLOAD_TOO_LARGE',
+                message: 'Request payload exceeds 64KB limit',
+              })
+            );
             return;
           }
 
@@ -719,167 +853,187 @@ function apiChatDevPlugin() {
             body = JSON.parse(rawJson);
           } catch {
             res.writeHead(400);
-            res.end(JSON.stringify({
-              error: 'INVALID_REQUEST',
-              message: 'Malformed JSON payload'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'INVALID_REQUEST',
+                message: 'Malformed JSON payload',
+              })
+            );
             return;
           }
 
           if (!body || !Array.isArray(body.messages) || body.messages.length === 0) {
             res.writeHead(400);
-            res.end(JSON.stringify({
-              error: 'INVALID_REQUEST',
-              message: 'Missing or empty messages array'
-            }));
+            res.end(
+              JSON.stringify({
+                error: 'INVALID_REQUEST',
+                message: 'Missing or empty messages array',
+              })
+            );
             return;
           }
 
-          const resolvedKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-          const groqKey = process.env.GROQ_API_KEY || '';
-          const openrouterKey = process.env.OPENROUTER_API_KEY || '';
-          const lastUserMsg = [...body.messages].reverse().find((m: any) => m.role === 'user')?.content || '';
+          const validRoles = new Set(['system', 'user', 'assistant', 'model']);
+          for (const msg of body.messages) {
+            if (
+              !msg ||
+              typeof msg !== 'object' ||
+              !validRoles.has(msg.role) ||
+              typeof msg.content !== 'string'
+            ) {
+              res.writeHead(400);
+              res.end(
+                JSON.stringify({
+                  error: 'INVALID_REQUEST',
+                  message: 'Each message must have a valid role and string content',
+                })
+              );
+              return;
+            }
+            if (msg.content.length > 4000) {
+              res.writeHead(400);
+              res.end(
+                JSON.stringify({
+                  error: 'MESSAGE_TOO_LONG',
+                  message: 'Message length exceeds 4000 characters limit',
+                })
+              );
+              return;
+            }
+          }
 
-          const generateDevNeuralReply = (prompt: string): string => {
-            const p = prompt.trim().toLowerCase();
-            if (p === 'ping') return 'pong // StorkCrypto Neural AI Core Online & Operational';
-            if (p.includes('btc') || p.includes('bitcoin')) return 'BTC Market Insight: Key support zone holds strong. On-chain metrics indicate steady accumulation with low funding rates on derivatives.';
-            if (p.includes('eth') || p.includes('ethereum')) return 'ETH Market Insight: Layer-2 gas velocity remains consistent. Monitor resistance at $2,600 before high-leverage allocation.';
-            if (p.includes('ton')) return 'TON Ecosystem: Mini App microtransaction velocity expanding. Staking TVL provides robust floor.';
-            return 'StorkCrypto Neural AI Core: Tactical market telemetry active. System calibrated and online.';
-          };
+          const resolvedKey = env.GEMINI_API_KEY || env.API_KEY || '';
+          const groqKey = env.GROQ_API_KEY || '';
+          const openrouterKey = env.OPENROUTER_API_KEY || '';
 
           try {
             let text = '';
-            
-            // 1. Groq Llama 3.3
-            if (groqKey) {
+
+            // 1. Primary: Official @google/genai SDK with gemini-4-hydrogen
+            if (resolvedKey && !text) {
+              try {
+                const { GoogleGenAI } = await import('@google/genai');
+                const ai = new GoogleGenAI({
+                  apiKey: resolvedKey,
+                  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+                });
+
+                const systemMsg = body.messages.find((m: any) => m.role === 'system');
+                const userMsgs = body.messages.filter((m: any) => m.role !== 'system');
+
+                const contents = userMsgs.map((m: any) => ({
+                  role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
+                  parts: [{ text: m.content }],
+                }));
+
+                const config: any = {
+                  temperature: typeof body.temperature === 'number' ? body.temperature : 0.7,
+                  maxOutputTokens:
+                    typeof body.max_tokens === 'number' ? Math.min(body.max_tokens, 4096) : 2048,
+                };
+                if (systemMsg?.content) config.systemInstruction = systemMsg.content;
+                if (body.responseMimeType === 'application/json') {
+                  config.responseMimeType = 'application/json';
+                }
+
+                const preferredModel = env.GEMINI_MODEL || 'gemini-4-hydrogen';
+                const response = await ai.models.generateContent({
+                  model: preferredModel,
+                  contents,
+                  config,
+                });
+                text = response.text || '';
+              } catch {}
+            }
+
+            // 2. Optional Groq
+            if (!text && groqKey) {
               try {
                 const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${groqKey}`
+                    Authorization: `Bearer ${groqKey}`,
                   },
                   body: JSON.stringify({
                     model: 'llama-3.3-70b-versatile',
                     messages: body.messages,
                     temperature: typeof body.temperature === 'number' ? body.temperature : 0.7,
-                    max_tokens: 2048
-                  })
+                    max_tokens: 2048,
+                  }),
                 });
                 if (groqRes.ok) {
-                  const data = await groqRes.json();
+                  const data = (await groqRes.json()) as any;
                   text = data.choices?.[0]?.message?.content || '';
                 }
               } catch {}
             }
 
-            // 2. OpenRouter Free Models
+            // 3. Optional OpenRouter
             if (!text && openrouterKey) {
               try {
                 const openrouterRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${openrouterKey}`,
-                    'HTTP-Referer': 'https://storkcrypto.pages.dev',
-                    'X-Title': 'StorkCrypto Neural Terminal'
+                    Authorization: `Bearer ${openrouterKey}`,
+                    'HTTP-Referer': env.APP_ORIGIN || 'https://storkcrypto.pages.dev',
+                    'X-Title': 'StorkCrypto Neural Terminal',
                   },
                   body: JSON.stringify({
                     model: 'deepseek/deepseek-chat:free',
                     messages: body.messages,
                     temperature: typeof body.temperature === 'number' ? body.temperature : 0.7,
-                    max_tokens: 2048
-                  })
+                    max_tokens: 2048,
+                  }),
                 });
                 if (openrouterRes.ok) {
-                  const data = await openrouterRes.json();
+                  const data = (await openrouterRes.json()) as any;
                   text = data.choices?.[0]?.message?.content || '';
                 }
               } catch {}
             }
 
-            // 3. Gemini SDK
-            if (!text && resolvedKey) {
-              try {
-                const { GoogleGenAI } = await import('@google/genai');
-                const ai = new GoogleGenAI({ apiKey: resolvedKey });
-                
-                const systemMsg = body.messages.find((m: any) => m.role === 'system');
-                const userMsgs = body.messages.filter((m: any) => m.role !== 'system');
-                
-                const contents = userMsgs.map((m: any) => ({
-                  role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
-                  parts: [{ text: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }]
-                }));
-
-                const config: any = {};
-                if (systemMsg?.content) config.systemInstruction = systemMsg.content;
-                if (typeof body.temperature === 'number') config.temperature = body.temperature;
-
-                const preferredModel = process.env.GEMINI_MODEL || process.env.AI_MODEL || 'gemini-2.5-flash';
-                let response: any = null;
-                try {
-                  response = await ai.models.generateContent({
-                    model: preferredModel,
-                    contents,
-                    config
-                  });
-                } catch (modelErr: any) {
-                  response = await ai.models.generateContent({
-                    model: 'gemini-3.8-flash',
-                    contents,
-                    config
-                  });
-                }
-
-                text = response.text || '';
-              } catch {}
-            }
-
             if (!text) {
-              text = generateDevNeuralReply(lastUserMsg);
+              res.writeHead(503);
+              res.end(
+                JSON.stringify({
+                  error: 'AI_UNAVAILABLE',
+                  message: 'AI gateway is currently unavailable or unconfigured.',
+                })
+              );
+              return;
             }
 
             res.writeHead(200);
-            res.end(JSON.stringify({
-              reply: text,
-              status: 'LIVE',
-              id: 'chatcmpl-' + Math.random().toString(36).substring(2, 12),
-              object: 'chat.completion',
-              created: Math.floor(Date.now() / 1000),
-              model: 'stork-neural-ai',
-              choices: [
-                {
-                  index: 0,
-                  message: {
-                    role: 'assistant',
-                    content: text
+            res.end(
+              JSON.stringify({
+                reply: text,
+                status: 'LIVE',
+                id: 'chatcmpl-' + Math.random().toString(36).substring(2, 12),
+                object: 'chat.completion',
+                created: Math.floor(Date.now() / 1000),
+                model: 'stork-neural-ai',
+                choices: [
+                  {
+                    index: 0,
+                    message: {
+                      role: 'assistant',
+                      content: text,
+                    },
+                    finish_reason: 'stop',
                   },
-                  finish_reason: 'stop'
-                }
-              ]
-            }));
-          } catch (genErr: any) {
-            const fallbackText = generateDevNeuralReply(lastUserMsg);
-            res.writeHead(200);
-            res.end(JSON.stringify({
-              reply: fallbackText,
-              status: 'LIVE',
-              id: 'chatcmpl-' + Math.random().toString(36).substring(2, 12),
-              model: 'stork-neural-ai',
-              choices: [
-                {
-                  index: 0,
-                  message: {
-                    role: 'assistant',
-                    content: fallbackText
-                  },
-                  finish_reason: 'stop'
-                }
-              ]
-            }));
+                ],
+              })
+            );
+          } catch {
+            res.writeHead(503);
+            res.end(
+              JSON.stringify({
+                error: 'AI_UNAVAILABLE',
+                message: 'AI gateway encountered an unexpected error.',
+              })
+            );
           }
         };
 
@@ -904,51 +1058,140 @@ function apiChatDevPlugin() {
 
         req.resume();
       });
-    }
+    },
   };
 }
 
 export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, '.', '');
-    const activeGeminiKey = env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || env.API_KEY || process.env.API_KEY || '';
-    return {
-      base: './',
-      server: {
-        port: 3000,
-        host: '0.0.0.0',
-        strictPort: true,
-        cors: true,
-        headers: {
-          'X-Content-Type-Options': 'nosniff',
-          'Referrer-Policy': 'strict-origin-when-cross-origin'
-        }
+  const env = loadEnv(mode, '.', '');
+  return {
+    base: '/',
+    server: {
+      port: 3000,
+      host: '0.0.0.0',
+      strictPort: true,
+      cors: true,
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
       },
-      plugins: [react(), apiChatDevPlugin()],
-      build: {
-        target: 'esnext',
-        chunkSizeWarningLimit: 1000,
-        rollupOptions: {
-          output: {
-            manualChunks: {
-              'vendor-react': ['react', 'react-dom'],
-              'vendor-motion': ['motion', 'motion/react'],
-              'vendor-ton': ['@tonconnect/ui-react'],
-            }
-          }
-        }
+      watch: {
+        ignored: ['**/dist/**', '**/dev-dist/**', '**/supabase/**', '**/scripts/**', '**/functions/**'],
       },
-      define: {
-        'process.env.API_KEY': JSON.stringify(""),
-        'process.env.GEMINI_API_KEY': JSON.stringify("")
+    },
+    plugins: [
+      react(),
+      apiChatDevPlugin(env),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: ['icon-180.png', 'icon.svg', 'logo.jpg'],
+        manifest: {
+          id: '/',
+          name: 'StorkCrypto',
+          short_name: 'StorkCrypto',
+          description: 'Neural Crypto Terminal with real-time signals, risk metrics and portfolio tracker.',
+          theme_color: '#020617',
+          background_color: '#020617',
+          display: 'standalone',
+          start_url: '/',
+          scope: '/',
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//, /^\/tonconnect-manifest\.json$/],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'gstatic-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+          ],
+        },
+        devOptions: {
+          enabled: false,
+        },
+      }),
+    ],
+    build: {
+      target: 'esnext',
+      chunkSizeWarningLimit: 1000,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom'],
+            'vendor-motion': ['motion', 'motion/react'],
+            'vendor-ton': ['@tonconnect/ui-react'],
+          },
+        },
       },
-      resolve: {
-        dedupe: ['react', 'react-dom', 'zustand', 'motion'],
-        alias: {
-          '@': path.resolve(__dirname, '.')
-        }
+    },
+    resolve: {
+      dedupe: ['react', 'react-dom', 'zustand', 'motion'],
+      alias: {
+        '@': path.resolve(__dirname, '.'),
       },
-      optimizeDeps: {
-        include: ['react', 'react-dom', 'zustand', 'motion']
-      }
-    };
+    },
+    optimizeDeps: {
+      entries: ['index.html'],
+      holdUntilCrawlEnd: false,
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'zustand',
+        'zustand/middleware',
+        'motion',
+        'motion/react',
+        '@supabase/supabase-js',
+        '@tonconnect/sdk',
+        '@tonconnect/ui',
+        '@tonconnect/ui-react',
+        'lightweight-charts',
+        'otpauth',
+        'qrcode.react',
+        'recharts',
+      ],
+    },
+  };
 });

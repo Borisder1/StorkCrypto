@@ -9,6 +9,51 @@ export interface TelegramAuthResult {
   error?: string;
 }
 
+export function isLocalDevHost(request: Request, env?: Record<string, string>): boolean {
+  if (env?.PAYMENTS_ENV === 'production') return false;
+  const host = (request.headers.get('Host') || '').toLowerCase();
+  return host.startsWith('localhost') || host.startsWith('127.0.0.1') || host.startsWith('[::1]');
+}
+
+export function getCorsHeaders(
+  request: Request,
+  methods: string = 'GET, POST, OPTIONS',
+  allowHeaders: string = 'Content-Type, Authorization',
+  env?: Record<string, string>
+): Record<string, string> {
+  const origin = request.headers.get('Origin') || '';
+  const appOrigin = env?.APP_ORIGIN || 'https://storkcrypto.pages.dev';
+  const isAllowed =
+    origin === appOrigin ||
+    origin === 'https://storkcrypto.pages.dev' ||
+    origin.endsWith('.pages.dev') ||
+    origin.endsWith('.run.app') ||
+    origin.endsWith('telegram.org') ||
+    origin.endsWith('web.telegram.org') ||
+    origin.includes('localhost') ||
+    origin.includes('127.0.0.1');
+
+  const safeOrigin = isAllowed && origin ? origin : appOrigin;
+
+  return {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': safeOrigin,
+    'Access-Control-Allow-Methods': methods,
+    'Access-Control-Allow-Headers': allowHeaders,
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export async function verifyTelegramInitData(
   initData: string | null | undefined,
   botToken: string | undefined,
@@ -22,6 +67,7 @@ export async function verifyTelegramInitData(
     const params = new URLSearchParams(initData);
     const hash = params.get('hash');
     const userParam = params.get('user');
+    const authDateStr = params.get('auth_date');
 
     if (!userParam) {
       return { valid: false, error: 'MISSING_USER_PAYLOAD' };
@@ -39,13 +85,13 @@ export async function verifyTelegramInitData(
       return { valid: false, error: 'MISSING_USER_ID' };
     }
 
-    // In dev / test simulator mode when botToken is absent on localhost
-    if (isDevMode && (!botToken || initData.includes('testuser') || initData.includes('dev_sim'))) {
+    // Strict local-dev simulator exception (never enabled in production / non-localhost)
+    if (isDevMode && !hash) {
       return {
         valid: true,
         userId,
         username: parsedUser?.username,
-        user: parsedUser
+        user: parsedUser,
       };
     }
 
@@ -54,14 +100,20 @@ export async function verifyTelegramInitData(
     }
 
     if (!botToken) {
-      // Production without botToken is misconfigured, but if it's explicitly test mode:
       if (isDevMode) {
         return { valid: true, userId, username: parsedUser?.username, user: parsedUser };
       }
       return { valid: false, error: 'BOT_TOKEN_NOT_CONFIGURED' };
     }
 
-    // Standard Telegram HMAC-SHA256 verification
+    // Check auth_date replay window (max 24 hours in production)
+    if (!isDevMode && authDateStr) {
+      const authDate = parseInt(authDateStr, 10);
+      if (Number.isFinite(authDate) && Math.floor(Date.now() / 1000) - authDate > 86400) {
+        return { valid: false, error: 'INIT_DATA_EXPIRED' };
+      }
+    }
+
     params.delete('hash');
     const dataCheckString = [...params.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -96,7 +148,7 @@ export async function verifyTelegramInitData(
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
 
-    if (calculatedHash !== hash.toLowerCase()) {
+    if (!timingSafeHexEqual(calculatedHash, hash.toLowerCase())) {
       return { valid: false, error: 'INVALID_SIGNATURE' };
     }
 
@@ -104,7 +156,7 @@ export async function verifyTelegramInitData(
       valid: true,
       userId,
       username: parsedUser?.username,
-      user: parsedUser
+      user: parsedUser,
     };
   } catch (err: any) {
     return { valid: false, error: err?.message || 'VALIDATION_EXCEPTION' };

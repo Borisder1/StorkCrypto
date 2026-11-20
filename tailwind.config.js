@@ -4,6 +4,7 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
     "./components/**/*.{js,ts,jsx,tsx}",
+    "./utils/**/*.{js,ts,jsx,tsx}",
     "./*.{js,ts,jsx,tsx}",
   ],
   theme: {
@@ -15,38 +16,32 @@ export default {
         mono: ['"JetBrains Mono"', 'monospace'],
       },
       zIndex: {
-        'base': '1',
-        'content': '1',
+        'base': '0',
         'elevated': '10',
         'dropdown': '20',
-        'header': '30',
         'sticky': '30',
-        'bottom-nav': '30',
-        'floating': '50',
-        'modal-backdrop': '900',
-        'modal-panel': '910',
-        'modal': '900',
-        'toast': '1000',
+        'modal': '40',
+        'toast': '50',
       },
       colors: {
-        'surface-0': '#020617', // Deep Void
-        'surface-1': '#050b14', // Secondary Dark
-        'surface-2': '#0F172A', // Card Surface
-        'surface-3': '#1E293B', // Highlight Surface
-        'surface-4': '#111827', // Input / Wells
-        'text-primary': '#ffffff',
-        'text-secondary': '#94a3b8',
-        'text-muted': '#64748b',
-        'text-faint': '#475569',
-        'brand-bg': '#020617',
-        'brand-dark': '#050b14',
-        'brand-card': 'rgba(15, 23, 42, 0.85)',
+        'surface-0': 'rgb(var(--surface-0) / <alpha-value>)', // Deep Void
+        'surface-1': 'rgb(var(--surface-1) / <alpha-value>)', // Secondary Dark
+        'surface-2': 'rgb(var(--surface-2) / <alpha-value>)', // Card Surface
+        'surface-3': 'rgb(var(--surface-3) / <alpha-value>)', // Highlight Surface
+        'surface-4': 'rgb(var(--surface-4) / <alpha-value>)', // Input / Wells
+        'text-primary': 'rgb(var(--text-primary) / <alpha-value>)',
+        'text-secondary': 'rgb(var(--text-secondary) / <alpha-value>)',
+        'text-muted': 'rgb(var(--text-muted) / <alpha-value>)',
+        'text-faint': 'rgb(var(--text-faint) / <alpha-value>)',
+        'brand-bg': 'rgb(var(--surface-0) / <alpha-value>)',
+        'brand-dark': 'rgb(var(--surface-1) / <alpha-value>)',
+        'brand-card': 'var(--brand-card, rgba(15, 23, 42, 0.85))',
         'brand-cyan': '#00F0FF',
         'brand-green': '#00FF9D',
         'brand-purple': '#BD00FF',
         'brand-danger': '#FF0055',
         'brand-warning': '#FBBF24',
-        'brand-border': 'rgba(255, 255, 255, 0.08)',
+        'brand-border': 'var(--brand-border, rgba(255, 255, 255, 0.08))',
       },
       boxShadow: {
         'glow-sm': '0 0 8px rgba(0, 240, 255, 0.15)',

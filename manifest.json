@@ -1,34 +1,48 @@
 {
-  "name": "StorkCrypto AI Terminal",
+  "id": "/",
+  "name": "StorkCrypto",
   "short_name": "StorkCrypto",
-  "description": "Neural crypto portfolio tracker and AI market scanner.",
+  "description": "Neural crypto terminal with real-time market pulse, AI trading signals, risk calculator, and TON/demo portfolio tracking.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#020617",
+  "theme_color": "#020617",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/logo.jpg",
-      "sizes": "512x512",
-      "type": "image/jpeg",
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
     {
-      "name": "Market Scanner",
-      "short_name": "Scanner",
-      "description": "Open AI Market Scanner",
-      "url": "/?tab=scanner",
-      "icons": [{ "src": "/logo.jpg", "sizes": "512x512", "type": "image/jpeg" }]
+      "name": "Signals",
+      "short_name": "Signals",
+      "description": "Open Trading Signals & Risk Setup",
+      "url": "/?tab=signals",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "My Portfolio",
+      "name": "Portfolio",
       "short_name": "Portfolio",
-      "description": "View Assets",
+      "description": "View Portfolio & Positions",
       "url": "/?tab=portfolio",
-      "icons": [{ "src": "/logo.jpg", "sizes": "512x512", "type": "image/jpeg" }]
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

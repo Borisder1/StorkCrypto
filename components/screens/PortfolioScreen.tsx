@@ -16,6 +16,7 @@ import Skeleton from '../Skeleton';
 import { PortfolioDistributionChart } from '../PortfolioDistributionChart';
 import { HelpIndicator } from '../HelpIndicator';
 import { getTonConnectUI } from '../../services/tonConnectService';
+import { safeOpenTelegramLink } from '../../utils/telegram';
 import { useIsConnectionRestored, useTonAddress, useTonWallet } from '@tonconnect/ui-react';
 
 // OPTIMIZATION: Memoized component to prevent re-renders on parent state changes
@@ -58,7 +59,7 @@ const AssetEntry = React.memo(({ asset, totalPortfolioValue, t }: { asset: Asset
 });
 
 const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
-    const { assets, updateAssetPrice, wallet, addAsset, syncChainAssets, disconnectWallet, settings, showToast } = useStore();
+    const { assets, positions = [], userStats, updateAssetPrice, wallet, addAsset, syncChainAssets, disconnectWallet, closePosition, settings, showToast } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
     const [balanceType, setBalanceType] = useState<'NEURAL' | 'MAINNET'>('NEURAL');
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -96,14 +97,14 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
     useEffect(() => {
         const unsubscribe = binanceWS.subscribe((data) => {
-            assets.forEach(asset => {
-                // Don't overwrite prices if we have real data from TON API (optional logic, but typically WS is fresher)
+            const currentAssets = useStore.getState().assets || [];
+            currentAssets.forEach(asset => {
                 const liveData = data[asset.ticker];
                 if (liveData) updateAssetPrice(asset.ticker, liveData.price, liveData.change);
             });
         });
         return () => { unsubscribe(); };
-    }, [assets]);
+    }, [updateAssetPrice]);
 
     const totalValue = useMemo(() => {
         // If Mainnet, recalculate based on current prices * amounts in store
@@ -130,15 +131,15 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[110] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose?.(); }}
-                        aria-label={t('common.back') || 'Назад'}
+                        aria-label={t('common.back') || 'Back'}
                         className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 active:scale-90 transition-all shadow-lg"
                     >
                         <ChevronRightIcon className="w-6 h-6 rotate-180" />
@@ -205,7 +206,7 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                     <div className="flex items-center justify-between pb-2 border-b border-white/5">
                                         <div className="flex items-center gap-2">
                                             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                                            <span className="text-emerald-400 font-bold font-orbitron text-[11px] uppercase tracking-wider">TON Wallet Connected</span>
+                                            <span className="text-emerald-400 font-bold font-orbitron text-[11px] uppercase tracking-wider">{t('portfolio.ton_connected')}</span>
                                         </div>
                                         <span className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-slate-400 border border-white/5 font-mono">
                                             {tonWallet?.device?.appName || wallet.walletType || 'TON Wallet'}
@@ -214,7 +215,7 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div>
-                                            <span className="text-[10px] text-slate-500 uppercase tracking-wider block">Address:</span>
+                                            <span className="text-[10px] text-slate-500 uppercase tracking-wider block">{t('portfolio.ton_address')}</span>
                                             <code className="text-white font-bold font-mono text-xs tracking-wider">
                                                 {shortenTonAddress(effectiveAddress)}
                                             </code>
@@ -226,7 +227,7 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                                     if (effectiveAddress) {
                                                         navigator.clipboard?.writeText(effectiveAddress);
                                                         triggerHaptic('success');
-                                                        showToast('Адресу TON скопійовано');
+                                                        showToast(t('common.copied'));
                                                     }
                                                 }}
                                                 aria-label="Copy address"
@@ -259,13 +260,13 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                                 aria-label="Disconnect"
                                                 className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-[10px] font-mono transition-all min-h-[36px]"
                                             >
-                                                Disconnect
+                                                {t('profile.disconnect')}
                                             </button>
                                         </div>
                                     </div>
 
                                     <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[10px] text-slate-500">
-                                        <span>Network status:</span>
+                                        <span>{t('portfolio.ton_network_status')}</span>
                                         <span className="text-emerald-400 font-mono">TON Mainnet · Online</span>
                                     </div>
                                 </div>
@@ -273,13 +274,13 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                 <div className="flex flex-col items-center justify-center gap-2 py-3">
                                     <div className="flex items-center gap-2 text-slate-400 text-xs font-mono">
                                         <span className="w-2 h-2 rounded-full bg-brand-cyan animate-ping" />
-                                        <span>Restoring TON session...</span>
+                                        <span>{t('portfolio.ton_restoring')}</span>
                                     </div>
                                 </div>
                             ) : (
                                 <div className="flex flex-col items-center justify-center gap-2 p-3 rounded-2xl bg-black/40 border border-white/5">
                                     <span className="font-orbitron font-bold text-xs text-white uppercase tracking-wider">TON Wallet</span>
-                                    <span className="text-[10px] text-slate-500 font-mono">Not connected</span>
+                                    <span className="text-[10px] text-slate-500 font-mono">{t('portfolio.ton_not_connected')}</span>
                                     <button
                                         type="button"
                                         onClick={async () => {
@@ -301,19 +302,13 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                                 }
                                             }
                                         }}
-                                        aria-label="Connect TON Wallet"
+                                        aria-label={t('portfolio.ton_connect_btn')}
                                         className="px-5 py-3 bg-brand-cyan/20 border border-brand-cyan/40 hover:bg-brand-cyan/30 text-brand-cyan rounded-xl text-xs font-orbitron font-bold transition-all shadow-[0_0_15px_rgba(0,240,255,0.15)] flex items-center gap-2 min-h-[44px]"
                                     >
                                         <ShieldIcon className="w-4 h-4 text-brand-cyan" />
-                                        {walletConnectState === 'opening chooser'
-                                            ? 'Opening chooser...'
-                                            : walletConnectState === 'connecting'
-                                            ? 'Connecting...'
-                                            : walletConnectState === 'cancelled'
-                                            ? 'Connect TON Wallet (Retry)'
-                                            : walletConnectState === 'failed'
-                                            ? 'Connect TON Wallet (Retry)'
-                                            : 'Connect TON Wallet'}
+                                        {walletConnectState === 'opening chooser' || walletConnectState === 'connecting'
+                                            ? t('portfolio.ton_restoring')
+                                            : t('portfolio.ton_connect_btn')}
                                     </button>
                                 </div>
                             )}
@@ -322,27 +317,27 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                 </div>
 
                 {/* Active Positions Section */}
-                {balanceType === 'NEURAL' && (useStore.getState().positions || []).length > 0 && (
+                {balanceType === 'NEURAL' && positions.length > 0 && (
                     <div className="px-2 mb-8">
                         <h3 className="text-[10px] font-black text-brand-cyan uppercase tracking-widest mb-3 ml-1 flex items-center gap-2">
                             <ActivityIcon className="w-3 h-3" /> {t('portfolio.active_positions')}
                         </h3>
                         <div className="space-y-2">
-                            {(useStore.getState().positions || []).map(pos => (
+                            {positions.map(pos => (
                                 <div key={pos.id} className="bg-brand-card/40 border border-white/5 rounded-2xl p-4 flex items-center justify-between">
                                     <div>
                                         <div className="flex items-center gap-2">
                                             <span className="text-xs font-black text-white font-orbitron">{pos.ticker}</span>
                                             <span className={`text-[8px] font-black px-1.5 py-0.5 rounded ${pos.side === 'LONG' ? 'bg-brand-green/20 text-brand-green' : 'bg-brand-danger/20 text-brand-danger'}`}>{pos.side} {pos.leverage}x</span>
                                         </div>
-                                        <p className="text-[9px] text-slate-500 font-mono mt-1">{t('portfolio.entry')} ${pos.entryPrice.toFixed(2)}</p>
+                                        <p className="text-[9px] text-slate-500 font-mono mt-1 tabular-nums">{t('portfolio.entry')} ${pos.entryPrice.toFixed(2)}</p>
                                     </div>
                                     <div className="text-right flex items-center gap-4">
                                         <div>
-                                            <p className={`text-xs font-black font-mono ${pos.pnl >= 0 ? 'text-brand-green' : 'text-brand-danger'}`}>
+                                            <p className={`text-xs font-black font-mono tabular-nums ${pos.pnl >= 0 ? 'text-brand-green' : 'text-brand-danger'}`}>
                                                 {pos.pnl >= 0 ? '+' : ''}${pos.pnl.toFixed(2)}
                                             </p>
-                                            <p className="text-[8px] text-slate-500 font-mono">{t('portfolio.roi')} {pos.roi.toFixed(2)}%</p>
+                                            <p className="text-[8px] text-slate-500 font-mono tabular-nums">{t('portfolio.roi')} {pos.roi.toFixed(2)}%</p>
                                         </div>
                                         <div className="flex gap-1">
                                             <button 
@@ -350,14 +345,14 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                                     triggerHaptic('medium');
                                                     const text = `Check out my ${pos.side} trade on ${pos.ticker} with ${pos.roi.toFixed(2)}% ROI on StorkCrypto! 🚀\nJoin the project: @storkcrypto`;
                                                     const url = `https://t.me/share/url?url=${encodeURIComponent('https://t.me/storkcrypto')}&text=${encodeURIComponent(text)}`;
-                                                    window.open(url, '_blank');
+                                                    safeOpenTelegramLink(url);
                                                 }}
                                                 className="bg-[#0088cc]/20 text-[#0088cc] hover:bg-[#0088cc]/40 border border-[#0088cc]/30 text-[9px] font-black px-3 py-2 rounded-xl transition-all"
                                             >
                                                 {t('portfolio.share')}
                                             </button>
                                             <button 
-                                                onClick={() => { triggerHaptic('medium'); useStore.getState().closePosition(pos.id, pos.currentPrice); }}
+                                                onClick={() => { triggerHaptic('medium'); closePosition(pos.id, pos.currentPrice); }}
                                                 className="bg-white/5 hover:bg-white/10 border border-white/10 text-[9px] font-black px-3 py-2 rounded-xl transition-all"
                                             >
                                                 {t('portfolio.close')}
@@ -371,6 +366,44 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                 )}
 
                 <PortfolioTools />
+
+                {/* Closed Trades History Section */}
+                <div className="px-2 mb-8">
+                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 ml-1 flex items-center gap-2">
+                        <ActivityIcon className="w-3 h-3 text-brand-purple" /> {t('portfolio.closed_trades')}
+                    </h3>
+                    {(userStats?.shadowHistory || []).length === 0 ? (
+                        <div className="py-6 px-4 text-center rounded-2xl bg-white/[0.02] border border-white/5 text-[10px] font-mono text-slate-500">
+                            {t('portfolio.no_closed_trades')}
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {(userStats?.shadowHistory || []).slice(0, 10).map((trade) => {
+                                const displayTicker = trade.ticker || trade.asset;
+                                const displaySide = trade.side || (trade.asset?.includes('SHORT') ? 'SHORT' : 'LONG');
+                                const displayRoi = typeof trade.roi === 'number'
+                                    ? trade.roi
+                                    : (trade.entry > 0 ? ((trade.exit - trade.entry) / trade.entry) * 100 : 0);
+                                return (
+                                    <div key={trade.id} className="bg-black/40 border border-white/5 rounded-2xl p-3 flex items-center justify-between font-mono text-xs">
+                                        <div>
+                                            <span className="font-orbitron font-bold text-white mr-2">{displayTicker}</span>
+                                            <span className={`text-[9px] px-1.5 py-0.5 rounded ${displaySide === 'LONG' ? 'bg-brand-green/15 text-brand-green' : 'bg-brand-danger/15 text-brand-danger'}`}>
+                                                {displaySide}
+                                            </span>
+                                        </div>
+                                        <div className="text-right tabular-nums">
+                                            <p className={`font-bold ${trade.pnl >= 0 ? 'text-brand-green' : 'text-brand-danger'}`}>
+                                                {trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(2)}
+                                            </p>
+                                            <p className="text-[9px] text-slate-500">{displayRoi >= 0 ? '+' : ''}{displayRoi.toFixed(1)}%</p>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
 
                 <div className="px-2">
                     <h3 className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3 ml-1">{t('portfolio.asset_allocation')}</h3>

@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { useStore } from '../store';
 import ErrorBoundary from './ErrorBoundary';
 import { useScrollLock } from '../utils/useScrollLock';
+import { getTranslation } from '../utils/translations';
 
 // 🚀 CODE SPLITTING: Lazy load heavy modal modules to minimize initial JS Bundle size
 const ReferralModal = React.lazy(() => import('./ReferralModal'));
@@ -30,15 +31,16 @@ const ChatScreen = React.lazy(() => import('./screens/ChatScreen'));
 const CategorizedHubModal = React.lazy(() => import('./CategorizedHubModal').then(m => ({ default: m.CategorizedHubModal })));
 
 // Modern sleek loading indicator for lazy-loaded tabs
-const LazyPreloader = () => (
-    <div className="fixed inset-0 bg-[#020617]/95 backdrop-blur-md z-[200] flex flex-col items-center justify-center font-mono text-brand-cyan text-[10px] uppercase tracking-[0.2em] gap-3">
+const LazyPreloader: React.FC<{ label: string }> = ({ label }) => (
+    <div className="fixed inset-0 bg-[#020617]/95 backdrop-blur-md z-toast flex flex-col items-center justify-center font-mono text-brand-cyan text-[10px] uppercase tracking-[0.2em] gap-3">
         <div className="w-10 h-10 border border-brand-cyan/20 border-t-brand-cyan rounded-full animate-spin"></div>
-        <p className="animate-pulse">Connecting neural module...</p>
+        <p className="animate-pulse">{label}</p>
     </div>
 );
 
 const ModalManager: React.FC = () => {
     const { 
+        settings,
         activeTab, 
         navigateTo, 
         isAIChatOpen, 
@@ -119,9 +121,9 @@ const ModalManager: React.FC = () => {
 
     return (
         <ErrorBoundary>
-            <React.Suspense fallback={<LazyPreloader />}>
-                {/* Full Screen Screens (Z-110) */}
-                <div className="relative z-[110]">
+            <React.Suspense fallback={<LazyPreloader label={getTranslation(settings?.language || 'en', 'common.loading_module')} />}>
+                {/* Full Screen Screens */}
+                <div className="relative z-modal">
                     <AnimatePresence mode="wait">
                         {activeTab === 'portfolio' && <PortfolioScreen key="portfolio" onClose={goHome} />}
                         {activeTab === 'signals' && <SignalsScreen key="signals" onClose={goHome} />}
@@ -135,8 +137,8 @@ const ModalManager: React.FC = () => {
                     </AnimatePresence>
                 </div>
                 
-                {/* Secondary Modals (Z-150+) - Strictly Single Modal Invariant (active modal count <= 1) */}
-                <div className="relative z-[150]">
+                {/* Secondary Modals - Strictly Single Modal Invariant (active modal count <= 1) */}
+                <div className="relative z-modal">
                     <AnimatePresence mode="wait">
                         {(() => {
                             // 1. Subscription Exception -> Compact Presentation
@@ -257,10 +259,10 @@ const ModalManager: React.FC = () => {
                     </AnimatePresence>
                 </div>
 
-                {/* AI Chat (Top Layer Z-200) */}
+                {/* AI Chat (Top Modal Layer) */}
                 <AnimatePresence>
                     {isAIChatOpen && (
-                        <div className="fixed inset-0 z-[200] overflow-hidden" role="region" aria-label="AI Chat Layer">
+                        <div className="fixed inset-0 z-modal overflow-hidden" role="region" aria-label="AI Chat Layer">
                             <ChatScreen key="chat" onClose={() => setIsAIChatOpen(false)} />
                         </div>
                     )}

@@ -100,7 +100,20 @@ const QUIZ_LANGS: Record<string, Record<string, string>> = {
 const QuizModal: React.FC<QuizModalProps> = ({ term, onClose, onSuccess }) => {
     const { grantXp, updateQuestProgress, settings } = useStore();
     const savedAcademyLang = typeof window !== 'undefined' ? localStorage.getItem('stork_academy_lang') : null;
-    const effectiveLang = savedAcademyLang === 'uk' ? 'ua' : (savedAcademyLang === 'ru' ? 'ru' : (savedAcademyLang === 'en' ? 'en' : (settings?.language === 'pl' ? 'pl' : (settings?.language === 'ua' ? 'ua' : 'en'))));
+    const settingsLang = (settings?.language as string) === 'uk' ? 'ua' : settings?.language;
+    const effectiveLang = savedAcademyLang === 'uk'
+        ? 'ua'
+        : savedAcademyLang === 'ru'
+        ? 'ru'
+        : savedAcademyLang === 'en'
+        ? 'en'
+        : settingsLang === 'ru'
+        ? 'ru'
+        : settingsLang === 'pl'
+        ? 'pl'
+        : settingsLang === 'ua'
+        ? 'ua'
+        : 'en';
     const dict = QUIZ_LANGS[effectiveLang] || QUIZ_LANGS['en'];
 
     const [status, setStatus] = useState<'QUESTION' | 'SUCCESS' | 'FAILURE'>('QUESTION');
@@ -186,17 +199,17 @@ const QuizModal: React.FC<QuizModalProps> = ({ term, onClose, onSuccess }) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="quiz-modal-title"
-            className="fixed inset-0 z-[150] flex items-center justify-center p-6 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-6 overflow-y-auto overscroll-contain"
         >
             <div className="absolute inset-0 bg-black/95 backdrop-blur-xl animate-fade-in" onClick={onClose}></div>
             
-            <div className="relative z-10 w-full max-w-sm bg-brand-card border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_50px_rgba(0,217,255,0.2)] animate-zoom-in my-auto max-h-[90vh] sm:max-h-[85vh] flex flex-col">
+            <div className="relative z-elevated w-full max-w-sm bg-brand-card border border-brand-border rounded-[2rem] overflow-hidden shadow-[0_0_50px_rgba(0,217,255,0.2)] animate-zoom-in my-auto max-h-[90vh] sm:max-h-[85vh] flex flex-col">
                 
                 {/* Close Button Top Right */}
                 <button 
                     onClick={onClose}
                     aria-label="Закрити тренування"
-                    className="absolute top-4 right-4 z-20 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
+                    className="absolute top-4 right-4 z-dropdown w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
                 >
                     ✕
                 </button>

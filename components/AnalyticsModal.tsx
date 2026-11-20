@@ -9,16 +9,25 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, CartesianGrid, Tooltip } f
 import InfoModal from './InfoModal';
 import { TacticalBackground } from './TacticalBackground';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 const AnalyticsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { assets, settings } = useStore();
     const t = (key: string) => getTranslation(settings.language, key);
     const [showInfo, setShowInfo] = useState(false);
 
+    useScrollLock(true);
+
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = 'unset'; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                if (showInfo) setShowInfo(false);
+                else onClose();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose, showInfo]);
 
     const healthScore = useMemo(() => {
         if (assets.length === 0) return 0;
@@ -37,32 +46,36 @@ const AnalyticsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
     return (
         <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="analytics-modal-title"
             initial={{ opacity: 0, x: '100%' }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[120] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
             {/* Standardized Header */}
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
+                        aria-label="Закрити аналітику"
                         className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 active:scale-90 transition-all shadow-lg"
                     >
                         <ChevronRightIcon className="w-6 h-6 rotate-180" />
                     </button>
                     <div>
-                        <h1 className="font-orbitron text-lg font-black text-white tracking-widest uppercase">{t('analytics.title')}</h1>
+                        <h1 id="analytics-modal-title" className="font-orbitron text-lg font-black text-white tracking-widest uppercase">{t('analytics.title')}</h1>
                         <p className="text-[8px] text-brand-green font-mono uppercase tracking-[0.2em]">{t('analytics.status')}</p>
                     </div>
                 </div>
-                <button onClick={() => setShowInfo(true)} className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-brand-cyan shadow-xl"><InfoIcon className="w-5 h-5" /></button>
+                <button onClick={() => setShowInfo(true)} aria-label="Інформація про аналітику" className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-brand-cyan shadow-xl"><InfoIcon className="w-5 h-5" /></button>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8 pb-32 relative z-10">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8 pb-32 relative z-elevated">
                 <FuturisticCard className="border-brand-cyan/30 shadow-2xl bg-brand-card/60 backdrop-blur-xl">
                     <div className="flex justify-between items-start mb-6">
                          <div>
@@ -83,11 +96,11 @@ const AnalyticsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
                 <div className="bg-brand-card/40 backdrop-blur-xl border border-white/5 rounded-[2.5rem] p-8 shadow-inner relative overflow-hidden">
                     <div className="absolute top-0 right-0 p-4 opacity-5"><TrendingUpIcon className="w-24 h-24 text-brand-cyan" /></div>
-                     <div className="flex items-center gap-3 mb-8 uppercase relative z-10">
+                     <div className="flex items-center gap-3 mb-8 uppercase relative z-elevated">
                         <ActivityIcon className="w-5 h-5 text-brand-cyan" />
                         <h3 className="text-white font-black font-orbitron text-[11px] tracking-[0.2em]">{t('analytics.projection')}</h3>
                     </div>
-                    <div className="h-56 w-full relative z-10">
+                    <div className="h-56 w-full relative z-elevated">
                         <ResponsiveContainer width="100%" height="100%">
                             <AreaChart data={projectionData}>
                                 <defs>

@@ -13,7 +13,9 @@ class WebSocketService {
     private tradeSubscribers: Set<TradeHandler> = new Set();
     
     private isConnected: boolean = false;
+    private isManuallyClosed: boolean = false;
     private retryCount: number = 0;
+    private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     private activeStreams: Set<string> = new Set();
     
     // Throttling for Tickers
@@ -28,7 +30,11 @@ class WebSocketService {
     }
 
     private connect() {
-        if (typeof WebSocket === 'undefined') return;
+        if (typeof WebSocket === 'undefined' || this.isManuallyClosed) return;
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
 
         try {
             this.ws = new WebSocket(BASE_WS_URL);
@@ -52,7 +58,7 @@ class WebSocketService {
                     const data = JSON.parse(event.data);
                     
                     // Handle AggTrade (Whale Tracking)
-                    if (data.e === 'aggTrade') {
+                    if (data && data.e === 'aggTrade') {
                         this.notifyTradeSubscribers(data);
                         return;
                     }
@@ -61,13 +67,13 @@ class WebSocketService {
                     if (Array.isArray(data)) {
                         this.handleTickerData(data);
                     }
-                } catch (e) {}
+                } catch {}
             };
 
             this.ws.onclose = () => this.handleClose();
             this.ws.onerror = () => { if (this.ws?.readyState === WebSocket.OPEN) this.ws.close(); };
 
-        } catch (e) {
+        } catch {
             this.handleClose();
         }
     }
@@ -95,12 +101,15 @@ class WebSocketService {
     private handleTickerData(data: any[]) {
         const now = Date.now();
         data.forEach((item: any) => {
-            const symbol = item.s;
-            if (symbol.endsWith('USDT')) {
+            const symbol = item?.s;
+            if (typeof symbol === 'string' && symbol.endsWith('USDT')) {
+                const price = parseFloat(item.c);
+                const change = parseFloat(item.P);
+                if (!Number.isFinite(price) || price <= 0) return;
                 const ticker = symbol.replace('USDT', '');
                 this.pendingData[ticker] = {
-                    price: parseFloat(item.c),
-                    change: parseFloat(item.P)
+                    price,
+                    change: Number.isFinite(change) ? change : 0
                 };
             }
         });
@@ -114,7 +123,31 @@ class WebSocketService {
 
     private handleClose() {
         this.isConnected = false;
-        setTimeout(() => this.connect(), 5000);
+        if (this.isManuallyClosed) return;
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+        }
+        const delayMs = Math.min(30000, 1500 * Math.pow(2, Math.min(this.retryCount, 5)));
+        this.retryCount += 1;
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            this.connect();
+        }, delayMs);
+    }
+
+    public disconnect() {
+        this.isManuallyClosed = true;
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+        if (this.ws) {
+            try {
+                this.ws.close();
+            } catch {}
+            this.ws = null;
+        }
+        this.isConnected = false;
     }
 
     private notifyPriceSubscribers(data: Record<string, { price: number; change: number }>) {
@@ -127,18 +160,24 @@ class WebSocketService {
     }
 
     public subscribe(handler: PriceUpdateHandler) {
+        if (this.isManuallyClosed) {
+            this.isManuallyClosed = false;
+            this.connect();
+        }
         this.priceSubscribers.add(handler);
         return () => this.priceSubscribers.delete(handler);
     }
 
     public subscribeTrades(handler: TradeHandler) {
+        if (this.isManuallyClosed) {
+            this.isManuallyClosed = false;
+            this.connect();
+        }
         this.tradeSubscribers.add(handler);
-        // Automatically subscribe to major pairs for whale tracking
         ['btcusdt@aggTrade', 'ethusdt@aggTrade', 'solusdt@aggTrade'].forEach(s => this.subscribeToStream(s));
         
         return () => {
             this.tradeSubscribers.delete(handler);
-            // Optional: Unsubscribe from streams if no listeners left, but keeping active for now is safer
         };
     }
 }

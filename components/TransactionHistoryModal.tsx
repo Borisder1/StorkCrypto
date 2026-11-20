@@ -3,18 +3,29 @@ import React, { useEffect } from 'react';
 import { useStore } from '../store';
 import { ShieldIcon, ActivityIcon, ArrowUpRightIcon, ArrowDownLeftIcon, FileTextIcon } from './icons';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 const TransactionHistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { wallet } = useStore();
     const history = wallet?.txHistory || [];
+    useScrollLock(true);
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = 'unset'; };
-    }, []);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     return (
-        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/95 backdrop-blur-xl" onClick={onClose}>
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tx-history-title"
+            className="fixed inset-0 z-modal flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/95 backdrop-blur-xl"
+            onClick={onClose}
+        >
             <div className="bg-brand-bg border-t sm:border border-white/10 rounded-t-[3rem] sm:rounded-[3rem] w-full max-w-md h-[80vh] overflow-hidden flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
                 
                 <div className="p-6 border-b border-white/5 bg-brand-card/50 shrink-0">
@@ -24,11 +35,11 @@ const TransactionHistoryModal: React.FC<{ onClose: () => void }> = ({ onClose })
                                 <FileTextIcon className="w-5 h-5 text-brand-cyan" />
                             </div>
                             <div>
-                                <h2 className="font-orbitron font-black text-lg text-white uppercase tracking-widest leading-none">Ledger_Archive</h2>
+                                <h2 id="tx-history-title" className="font-orbitron font-black text-lg text-white uppercase tracking-widest leading-none">Ledger_Archive</h2>
                                 <p className="text-[8px] text-slate-500 font-mono mt-1 uppercase">On-chain transaction logs</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="w-10 h-10 rounded-full bg-white/5 text-slate-500 hover:text-white flex items-center justify-center transition-colors">✕</button>
+                        <button onClick={onClose} aria-label="Закрити історію транзакцій" className="w-10 h-10 rounded-full bg-white/5 text-slate-500 hover:text-white flex items-center justify-center transition-colors">✕</button>
                     </div>
                 </div>
 

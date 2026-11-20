@@ -41,7 +41,7 @@ const TwoFactorModal: React.FC<TwoFactorModalProps> = ({ onClose }) => {
 
         const totp = new OTPAuth.TOTP({
             issuer: 'StorkCrypto',
-            label: settings.language === 'ua' ? 'Користувач' : 'User',
+            label: (settings.language === 'uk' || (settings.language as string) === 'ua') ? 'Користувач' : 'User',
             algorithm: 'SHA1',
             digits: 6,
             period: 30,
@@ -80,11 +80,11 @@ const TwoFactorModal: React.FC<TwoFactorModalProps> = ({ onClose }) => {
             role="dialog" 
             aria-modal="true" 
             aria-labelledby="two-factor-title"
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-modal flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
             <div className="fixed inset-0 bg-black/90 backdrop-blur-md animate-fade-in" onClick={onClose}></div>
             
-            <div className="relative z-10 w-full max-w-sm bg-brand-bg border border-brand-border rounded-2xl overflow-hidden shadow-2xl animate-zoom-in my-auto max-h-[90vh] sm:max-h-[85vh] flex flex-col">
+            <div className="relative z-elevated w-full max-w-sm bg-brand-bg border border-brand-border rounded-2xl overflow-hidden shadow-2xl animate-zoom-in my-auto max-h-[90vh] sm:max-h-[85vh] flex flex-col">
                 <div className="p-6">
                     <div className="flex justify-between items-center mb-6">
                         <div className="flex items-center gap-3">

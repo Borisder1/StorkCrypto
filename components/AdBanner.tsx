@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { useStore } from '../store';
+import { safeOpenTelegramLink } from '../utils/telegram';
 
 interface AdBannerProps {
     placement: 'HOME' | 'NEWS';
@@ -19,7 +20,7 @@ const AdBanner: React.FC<AdBannerProps> = ({ placement }) => {
 
     return (
         <div 
-            onClick={() => window.open(banner.link, '_blank')}
+            onClick={() => safeOpenTelegramLink(banner.link)}
             className={`w-full overflow-hidden rounded-xl border border-dashed border-white/20 relative group cursor-pointer ${placement === 'HOME' ? 'mb-6 h-20' : 'mb-4 h-16'}`}
             style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}
         >

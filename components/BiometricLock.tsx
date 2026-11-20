@@ -31,13 +31,13 @@ const BiometricLock: React.FC<BiometricLockProps> = ({ onUnlock }) => {
     }, [onUnlock]);
 
     return (
-        <div className="fixed inset-0 z-[9999] bg-[#020617] flex flex-col items-center justify-center overflow-hidden">
+        <div className="fixed inset-0 z-toast bg-[#020617] flex flex-col items-center justify-center overflow-hidden">
             <div className="absolute inset-0 bg-cyber-grid bg-[length:40px_40px] opacity-10"></div>
             
             {/* Radial Gradient Background */}
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-brand-cyan/10 via-transparent to-transparent opacity-50"></div>
 
-            <div className="relative z-10 flex flex-col items-center animate-zoom-in">
+            <div className="relative z-elevated flex flex-col items-center animate-zoom-in">
                 {/* Scanner Visual */}
                 <div className={`w-64 h-64 rounded-full border-4 flex items-center justify-center relative overflow-hidden transition-all duration-700 ${status === 'SUCCESS' ? 'border-green-500 bg-green-900/10 shadow-[0_0_50px_rgba(34,197,94,0.4)]' : 'border-brand-cyan bg-brand-cyan/5 shadow-[0_0_30px_rgba(0,240,255,0.2)]'}`}>
                     

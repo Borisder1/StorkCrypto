@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { useStore } from '../store';
 import { triggerHaptic } from '../utils/haptics';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface CompetitorComparisonModalProps {
     onClose: () => void;
@@ -9,6 +10,15 @@ interface CompetitorComparisonModalProps {
 
 const CompetitorComparisonModal: React.FC<CompetitorComparisonModalProps> = ({ onClose }) => {
     const { showToast } = useStore();
+    useScrollLock(true);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const featureMatrix = [
         {
@@ -67,7 +77,12 @@ const CompetitorComparisonModal: React.FC<CompetitorComparisonModalProps> = ({ o
     };
 
     return (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="competitor-modal-title"
+            className="fixed inset-0 z-modal flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md"
+        >
             <motion.div
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -81,7 +96,7 @@ const CompetitorComparisonModal: React.FC<CompetitorComparisonModalProps> = ({ o
                             ⚔️
                         </div>
                         <div>
-                            <h3 className="text-sm font-black font-orbitron text-white uppercase tracking-wider">
+                            <h3 id="competitor-modal-title" className="text-sm font-black font-orbitron text-white uppercase tracking-wider">
                                 STORKCRYPTO VS COMPETITORS
                             </h3>
                             <p className="text-[10px] text-slate-400 font-mono">
@@ -91,6 +106,7 @@ const CompetitorComparisonModal: React.FC<CompetitorComparisonModalProps> = ({ o
                     </div>
                     <button
                         onClick={onClose}
+                        aria-label="Закрити порівняння"
                         className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-white flex items-center justify-center font-bold text-sm transition-all"
                     >
                         ✕

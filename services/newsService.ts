@@ -8,7 +8,7 @@ export interface NewsItem {
     sourceName: string;
     sourceUrl: string;
     publishedAt: string; // ISO 8601
-    language: 'uk' | 'en' | 'ru';
+    language: 'uk' | 'en' | 'ru' | 'pl';
     category: 'macro' | 'crypto' | 'stocks' | 'all';
     impact: 'LOW' | 'MEDIUM' | 'HIGH';
 }
@@ -40,7 +40,7 @@ function getDates() {
     };
 }
 
-export const BASE_ARTICLES: Record<'uk' | 'en', NewsItem[]> = {
+export const BASE_ARTICLES: Record<'uk' | 'en' | 'ru' | 'pl', NewsItem[]> = {
     uk: [
         {
             id: 'stork-uk-macro-2026-10-08-01',
@@ -154,6 +154,76 @@ export const BASE_ARTICLES: Record<'uk' | 'en', NewsItem[]> = {
             category: 'crypto',
             impact: 'MEDIUM'
         }
+    ],
+    ru: [
+        {
+            id: 'stork-ru-macro-2026-10-08-01',
+            title: 'ФРС США сигнализирует о паузе по ставке: крипторынок удерживает зоны поддержки',
+            summary: 'Риторика регулятора указала на замедление базовой инфляции, что стимулирует приток ликвидности в Bitcoin и технологические индексы.',
+            sourceName: 'Reuters Markets',
+            sourceUrl: 'https://www.reuters.com/markets/us/fed-liquidity-stance-shifts-risk-sentiment-2026-10-08/',
+            publishedAt: getDates().d0_recent,
+            language: 'ru',
+            category: 'macro',
+            impact: 'HIGH'
+        },
+        {
+            id: 'stork-ru-ton-2026-10-08-02',
+            title: 'Экосистема TON фиксирует рекордный институциональный приток через Mini Apps',
+            summary: 'TVL сети The Open Network продолжает расти за счёт масштабирования платежей в Telegram и ликвидного стейкинга.',
+            sourceName: 'The Block',
+            sourceUrl: 'https://www.theblock.co/post/328109/ton-ecosystem-tvl-crosses-institutional-highs/',
+            publishedAt: getDates().d0_recent,
+            language: 'ru',
+            category: 'crypto',
+            impact: 'HIGH'
+        },
+        {
+            id: 'stork-ru-stocks-2026-10-07-04',
+            title: 'S&P 500 и NASDAQ стабилизируются на фоне сильной отчётности AI-сектора',
+            summary: 'Спрос на полупроводники поддерживает аппетит к риску и положительную корреляцию с цифровыми активами.',
+            sourceName: 'Financial Times',
+            sourceUrl: 'https://www.ft.com/content/sp500-tech-ai-rally-correlations-2026-10-07/',
+            publishedAt: getDates().d1_eve,
+            language: 'ru',
+            category: 'stocks',
+            impact: 'LOW'
+        }
+    ],
+    pl: [
+        {
+            id: 'stork-pl-macro-2026-10-08-01',
+            title: 'Fed sygnalizuje stabilizację stóp procentowych: rynek krypto umacnia wsparcie',
+            summary: 'Komentarze Rezerwy Federalnej wskazują na hamowanie inflacji bazowej, co wspiera napływ kapitału do Bitcoina i spółek technologicznych.',
+            sourceName: 'Reuters Markets',
+            sourceUrl: 'https://www.reuters.com/markets/us/fed-liquidity-stance-shifts-risk-sentiment-2026-10-08/',
+            publishedAt: getDates().d0_recent,
+            language: 'pl',
+            category: 'macro',
+            impact: 'HIGH'
+        },
+        {
+            id: 'stork-pl-ton-2026-10-08-02',
+            title: 'Ekosystem TON bije rekordy napływów instytucjonalnych dzięki Telegram Mini Apps',
+            summary: 'TVL w sieci The Open Network rośnie wraz z ekspansją mikropłatności w Telegramie oraz płynnego stakingu.',
+            sourceName: 'The Block',
+            sourceUrl: 'https://www.theblock.co/post/328109/ton-ecosystem-tvl-crosses-institutional-highs/',
+            publishedAt: getDates().d0_recent,
+            language: 'pl',
+            category: 'crypto',
+            impact: 'HIGH'
+        },
+        {
+            id: 'stork-pl-stocks-2026-10-07-04',
+            title: 'S&P 500 i NASDAQ stabilizują się przed publikacją wyników sektora AI',
+            summary: 'Popyt na półprzewodniki podtrzymuje apetyt na ryzyko oraz wysoką korelację z rynkiem aktywów cyfrowych.',
+            sourceName: 'Financial Times',
+            sourceUrl: 'https://www.ft.com/content/sp500-tech-ai-rally-correlations-2026-10-07/',
+            publishedAt: getDates().d1_eve,
+            language: 'pl',
+            category: 'stocks',
+            impact: 'LOW'
+        }
     ]
 };
 
@@ -166,9 +236,10 @@ export interface NewsResponse {
     source: string;
 }
 
-export async function fetchNewsFeed(language: string = 'ua', forceRefresh: boolean = false): Promise<NewsResponse> {
-    const isUk = language === 'ua' || language === 'uk';
-    const langKey: 'uk' | 'en' = isUk ? 'uk' : 'en';
+export async function fetchNewsFeed(language: string = 'uk', forceRefresh: boolean = false): Promise<NewsResponse> {
+    const l = (language || 'en').toLowerCase();
+    const isUk = l === 'ua' || l === 'uk';
+    const langKey: 'uk' | 'en' | 'ru' | 'pl' = isUk ? 'uk' : l === 'ru' ? 'ru' : l === 'pl' ? 'pl' : 'en';
 
     // Check localStorage cache first unless forced
     let cachedData: { articles: NewsItem[]; cachedAt: string } | null = null;
@@ -297,25 +368,44 @@ export function formatAbsoluteDate(isoDate: string, lang: string = 'ua'): string
     }
 }
 
-export function formatRelativeTime(isoDate: string, lang: string = 'ua'): string {
+export function formatRelativeTime(isoDate: string, lang: string = 'uk'): string {
     try {
         const diffMs = Date.now() - new Date(isoDate).getTime();
         const diffHrs = Math.floor(diffMs / (3600 * 1000));
-        const isUk = lang === 'ua' || lang === 'uk';
+        const l = (lang || 'en').toLowerCase();
+        const isUk = l === 'ua' || l === 'uk';
+        const isRu = l === 'ru';
+        const isPl = l === 'pl';
 
         if (diffHrs < 1) {
             const mins = Math.max(1, Math.floor(diffMs / (60 * 1000)));
-            return isUk ? `${mins} хв тому` : `${mins}m ago`;
+            if (isUk) return `${mins} хв тому`;
+            if (isRu) return `${mins} мин назад`;
+            if (isPl) return `${mins} min temu`;
+            return `${mins}m ago`;
         }
         if (diffHrs < 24) {
-            return isUk ? `${diffHrs} год тому (Сьогодні D)` : `${diffHrs}h ago (Today D)`;
+            if (isUk) return `${diffHrs} год тому (Сьогодні D)`;
+            if (isRu) return `${diffHrs} ч назад (Сегодня D)`;
+            if (isPl) return `${diffHrs} godz. temu (Dziś D)`;
+            return `${diffHrs}h ago (Today D)`;
         }
         const days = Math.floor(diffHrs / 24);
         if (days === 1) {
-            return isUk ? `1 день тому (Вчора D-1)` : `1 day ago (Yesterday D-1)`;
+            if (isUk) return `1 день тому (Вчора D-1)`;
+            if (isRu) return `1 день назад (Вчера D-1)`;
+            if (isPl) return `1 dzień temu (Wczoraj D-1)`;
+            return `1 day ago (Yesterday D-1)`;
         }
-        return isUk ? `${days} дн. тому` : `${days}d ago`;
+        if (isUk) return `${days} дн. тому`;
+        if (isRu) return `${days} дн. назад`;
+        if (isPl) return `${days} dni temu`;
+        return `${days}d ago`;
     } catch {
-        return lang === 'ua' ? 'Нещодавно' : 'Recently';
+        const l = (lang || 'en').toLowerCase();
+        if (l === 'ua' || l === 'uk') return 'Нещодавно';
+        if (l === 'ru') return 'Недавно';
+        if (l === 'pl') return 'Niedawno';
+        return 'Recently';
     }
 }

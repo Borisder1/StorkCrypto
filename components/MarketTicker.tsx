@@ -7,6 +7,7 @@ import { MarketPriceMap, Asset } from '../types';
 import { getTranslation } from '../utils/translations';
 import { triggerHaptic } from '../utils/haptics';
 import AssetDetailModal from './AssetDetailModal';
+import { closeAllHelpModals } from './HelpIndicator';
 
 const MarketTicker: React.FC = React.memo(() => {
     const { settings, updateSettings, showToast } = useStore();
@@ -16,12 +17,22 @@ const MarketTicker: React.FC = React.memo(() => {
     
     const t = (key: string) => getTranslation(settings.language, key);
 
+    useEffect(() => {
+        const handleCloseLocal = () => setSelectedAsset(null);
+        window.addEventListener('stork_close_local_modals', handleCloseLocal);
+        window.addEventListener('stork_close_help_modals', handleCloseLocal);
+        return () => {
+            window.removeEventListener('stork_close_local_modals', handleCloseLocal);
+            window.removeEventListener('stork_close_help_modals', handleCloseLocal);
+        };
+    }, []);
+
     const toggleSunlightMode = (e: React.MouseEvent) => {
         e.stopPropagation();
         const newMode = settings.themeMode === 'daylight' ? 'midnight' : 'daylight';
         updateSettings({ themeMode: newMode });
         if (showToast) {
-            showToast(newMode === 'daylight' ? '☀️ Режим "Сонячний день" (Високий контраст)' : '🌙 Нічний режим');
+            showToast(newMode === 'daylight' ? t('ticker.day_toast') : t('ticker.night_toast'));
         }
     };
 
@@ -89,6 +100,7 @@ const MarketTicker: React.FC = React.memo(() => {
 
     const handleCoinClick = (coin: { ticker: string; name: string; price: number; change: number }) => {
         triggerHaptic('light');
+        closeAllHelpModals();
         setSelectedAsset({
             ticker: coin.ticker,
             name: coin.name || coin.ticker,
@@ -108,14 +120,14 @@ const MarketTicker: React.FC = React.memo(() => {
                 initial={{ y: -50, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ type: 'spring', damping: 20, stiffness: 100, delay: 0.2 }}
-                className={`fixed top-0 left-0 w-full h-9 z-[30] flex items-center overflow-hidden select-none border-b transition-colors ${
+                className={`fixed top-0 left-0 w-full h-9 z-sticky flex items-center overflow-hidden select-none border-b transition-colors ${
                     isDaylight 
                         ? 'bg-slate-100/95 border-slate-300 text-slate-900 shadow-sm' 
                         : 'bg-[#020617]/90 border-white/10 text-white'
                 }`}
             >
                 {/* Status Pill Badge */}
-                <div className={`relative flex items-center gap-1.5 pl-3 pr-3 h-full shrink-0 z-20 ${
+                <div className={`relative flex items-center gap-1.5 pl-3 pr-3 h-full shrink-0 z-elevated ${
                     isDaylight ? 'bg-gradient-to-r from-slate-100 via-slate-100 to-transparent' : 'bg-gradient-to-r from-[#020617] via-[#020617] to-transparent'
                 }`}>
                     <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border backdrop-blur-sm ${
@@ -226,7 +238,7 @@ const MarketTicker: React.FC = React.memo(() => {
                 </div>
                 
                 {/* Theme Toggle Button & Right Gradient */}
-                <div className={`relative z-20 flex items-center pr-3 pl-2 h-full shrink-0 pointer-events-auto ${
+                <div className={`relative z-elevated flex items-center pr-3 pl-2 h-full shrink-0 pointer-events-auto ${
                     isDaylight ? 'bg-gradient-to-l from-slate-100 via-slate-100 to-transparent' : 'bg-gradient-to-l from-[#020617] via-[#020617] to-transparent'
                 }`}>
                     <button 

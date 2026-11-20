@@ -4,7 +4,7 @@ import { useStore } from '../../store';
 import { getTranslation } from '../../utils/translations';
 import { BookIcon, SearchIcon, ChevronRightIcon, ShieldIcon, CheckIcon, ZapIcon, PlayIcon, SparklesIcon } from '../icons';
 import { triggerHaptic } from '../../utils/haptics';
-import { AcademyTerm, AcademyCategory, Language, AcademyLanguage } from '../../types';
+import { AcademyTerm, AcademyCategory, AcademyLanguage } from '../../types';
 import { ChartPattern } from '../ChartPatterns';
 import QuizModal from '../QuizModal';
 import UpgradeBanner from '../UpgradeBanner';
@@ -134,12 +134,13 @@ const QUIZZES: Record<string, Record<string, { question: string; options: string
 const ACADEMY_I18N: Record<AcademyLanguage, Record<string, string>> = {
     uk: {
         title: 'Крипто Академія',
-        badge_subtitle: 'Офіційна Програма',
+        badge_subtitle: 'Повна База Знань (29 модулів)',
         lang_label: 'МОВА НАВЧАННЯ',
         progress: 'Прогрес курсу',
         lessons_completed: 'уроків пройдено',
         xp_earned: 'XP Отримано',
-        search_placeholder: 'Пошук теми чи терміну...',
+        search_placeholder: 'Пошук: Bitcoin, Трейдинг, Молот, SMC, FVG, Стоп-Лосс...',
+        all: 'Всі теми',
         basics: 'Основи',
         trading: 'Трейдинг',
         patterns: 'Патерни',
@@ -149,21 +150,29 @@ const ACADEMY_I18N: Record<AcademyLanguage, Record<string, string>> = {
         watch_video: 'Дивитися відео',
         start_quiz: 'Пройти тест (+50 XP)',
         video_in_app: 'Відео відтворюється всередині додатка без виходу в браузер',
-        practical_example: 'ПРАКТИЧНИЙ ПРИКЛАД:',
+        practical_example: 'ПРАКТИЧНИЙ ПРИКЛАД УГОДИ:',
         completed: 'Матеріал закріплено',
         practice_again: 'Повторити тест',
         empty_search: 'Уроків за цим фільтром не знайдено',
         close: 'Закрити',
-        correct_toast: '✓ Вірно! Отримано +50 XP'
+        correct_toast: '✓ Вірно! Отримано +50 XP',
+        quick_start: 'ШВИДКИЙ СТАРТ · ГОЛОВНІ ТЕМИ ТЕРМІНАЛА',
+        qs_bitcoin: '₿ Що таке Bitcoin & Халвінг',
+        qs_trading: '📊 Що таке Трейдинг (Long / Short)',
+        qs_patterns: '🕯️ Всі 17 Ринкових Патернів',
+        qs_smc: '🏦 Smart Money (OB / FVG / Sweep)',
+        chart_badge: '📈 Інтерактивна схема',
+        open_lesson: 'Розгорнути урок + графік'
     },
     en: {
         title: 'Crypto Academy',
-        badge_subtitle: 'Official Curriculum',
+        badge_subtitle: 'Complete Knowledge Base (29 Modules)',
         lang_label: 'LEARNING LANGUAGE',
         progress: 'Course Progress',
         lessons_completed: 'lessons completed',
         xp_earned: 'XP EARNED',
-        search_placeholder: 'Search topic or term...',
+        search_placeholder: 'Search: Bitcoin, Trading, Hammer, SMC, FVG, Stop-Loss...',
+        all: 'All Topics',
         basics: 'Basics',
         trading: 'Trading',
         patterns: 'Patterns',
@@ -173,21 +182,29 @@ const ACADEMY_I18N: Record<AcademyLanguage, Record<string, string>> = {
         watch_video: 'Watch Video',
         start_quiz: 'Start Quiz (+50 XP)',
         video_in_app: 'Video plays directly inside the app without leaving to browser',
-        practical_example: 'PRACTICAL EXAMPLE:',
+        practical_example: 'PRACTICAL TRADE EXAMPLE:',
         completed: 'Topic Mastered',
         practice_again: 'Practice Again',
         empty_search: 'No lessons found for this query',
         close: 'Close',
-        correct_toast: '✓ Correct! +50 XP Earned'
+        correct_toast: '✓ Correct! +50 XP Earned',
+        quick_start: 'QUICK START · CORE TERMINAL TOPICS',
+        qs_bitcoin: '₿ What is Bitcoin & Halving',
+        qs_trading: '📊 What is Trading (Long / Short)',
+        qs_patterns: '🕯️ All 17 Market Patterns',
+        qs_smc: '🏦 Smart Money (OB / FVG / Sweep)',
+        chart_badge: '📈 Interactive Diagram',
+        open_lesson: 'Expand lesson + chart'
     },
     ru: {
         title: 'Крипто Академия',
-        badge_subtitle: 'Официальная Программа',
+        badge_subtitle: 'Полная База Знаний (29 модулей)',
         lang_label: 'ЯЗЫК ОБУЧЕНИЯ',
         progress: 'Прогресс курса',
         lessons_completed: 'уроков пройдено',
         xp_earned: 'XP Получено',
-        search_placeholder: 'Поиск темы или термина...',
+        search_placeholder: 'Поиск: Bitcoin, Трейдинг, Молот, SMC, FVG, Стоп-Лосс...',
+        all: 'Все темы',
         basics: 'Основы',
         trading: 'Трейдинг',
         patterns: 'Паттерны',
@@ -197,95 +214,187 @@ const ACADEMY_I18N: Record<AcademyLanguage, Record<string, string>> = {
         watch_video: 'Смотреть видео',
         start_quiz: 'Пройти тест (+50 XP)',
         video_in_app: 'Видео воспроизводится внутри приложения без перехода в браузер',
-        practical_example: 'ПРАКТИЧЕСКИЙ ПРИМЕР:',
+        practical_example: 'ПРАКТИЧЕСКИЙ ПРИМЕР СДЕЛКИ:',
         completed: 'Материал закреплен',
         practice_again: 'Повторить тест',
         empty_search: 'Уроков по данному запросу не найдено',
         close: 'Закрыть',
-        correct_toast: '✓ Верно! Начислено +50 XP'
+        correct_toast: '✓ Верно! Начислено +50 XP',
+        quick_start: 'БЫСТРЫЙ СТАРТ · КЛЮЧЕВЫЕ ТЕМЫ ТЕРМИНАЛА',
+        qs_bitcoin: '₿ Что такое Bitcoin & Халвинг',
+        qs_trading: '📊 Что такое Трейдинг (Long / Short)',
+        qs_patterns: '🕯️ Все 17 Рыночных Паттернов',
+        qs_smc: '🏦 Smart Money (OB / FVG / Sweep)',
+        chart_badge: '📈 Интерактивная схема',
+        open_lesson: 'Развернуть урок + график'
     }
 };
 
 const ACADEMY_RUSSIAN_TERMS: Record<string, { term: string; definition: string; example?: string }> = {
-    pinbar_hammer: {
-        term: 'Пин-бар (Свеча Молот)',
-        definition: 'Свечной паттерн с маленьким телом и длинной нижней тенью (фитилем), сигнализирующий о резком откупе цены покупателями и отказе падать ниже.',
-        example: 'Пин-бар от сильного недельного уровня поддержки дал точку входа в лонг.'
+    bitcoin_intro: {
+        term: 'Что такое Bitcoin (BTC) — Цифровое Золото и Халвинг',
+        definition: 'Первая децентрализованная криптовалюта в мире, созданная Сатоши Накамото в 2009 году. Имеет жесткий математический лимит эмиссии 21,000,000 BTC и автоматический Халвинг каждые 210,000 блоков (~4 года), сокращающий добычу новых монет вдвое.',
+        example: 'После халвинга 2024 года награда за блок снизилась с 6.25 до 3.125 BTC, а спрос со стороны спотовых ETF поднял цену выше $70,000–$90,000.'
     },
-    doji: {
-        term: 'Доджи (Doji)',
-        definition: 'Свеча с практически одинаковыми ценами открытия и закрытия, отражающая равенство сил покупателей и продавцов на рынке.',
-        example: 'Доджи на вершине восходящего импульса сигнализирует о возможном затухании тренда.'
-    },
-    engulfing: {
-        term: 'Бычье / Медвежье Поглощение',
-        definition: 'Разворотная формация из двух свечей, где тело второй свечи полностью перекрывает тело предыдущей в противоположную сторону.',
-        example: 'Бычье поглощение на 4-часовом графике подтвердило смену тренда.'
-    },
-    bullflag: {
-        term: 'Бычий Флаг',
-        definition: 'Классический паттерн продолжения восходящего тренда: короткая наклонная консолидация после мощного импульсного роста.',
-        example: 'Вход на пробое верхней границы флага с понятным стопом под минимум консолидации.'
-    },
-    hns: {
-        term: 'Голова и Плечи (Head & Shoulders)',
-        definition: 'Известный разворотный паттерн восходящего тренда, состоящий из левого плеча, более высокого пика (головы) и правого плеча.',
-        example: 'Пробой линии шеи (Neckline) подтвердил переход рынка в нисходящую фазу.'
-    },
-    smc: {
-        term: 'Концепция Smart Money (SMC)',
-        definition: 'Методика анализа институциональной ликвидности и действий маркет-мейкеров. Изучает снятие ликвидности, слом структуры (BOS/CHoCH) и пулы заявок крупного капитала.',
-        example: 'Ожидаю снятия ликвидности за предыдущим дневным максимумом перед поиском шорта.'
-    },
-    orderblock: {
-        term: 'Ордер Блок (Order Block)',
-        definition: 'Ценовая зона, где крупный игрок размещал свои основные ордера перед сильным импульсным движением. Выступает мощным уровнем реакции цены.',
-        example: 'Лимитный ордер на ретесте не перекрытого бычьего ордер-блока на 1-часовом таймфрейме.'
-    },
-    fvg: {
-        term: 'Имбаланс / FVG (Fair Value Gap)',
-        definition: 'Трехсвечной разрыв ликвидности без достаточного встречного объема. Цена стремится вернуться в эту зону для восстановления баланса.',
-        example: 'Вход в позицию в зоне 50% заполнения дневного FVG.'
-    },
-    fomo_psychology: {
-        term: 'Синдром FOMO (Страх упущенной выгоды)',
-        definition: 'Психологическое состояние паники, когда трейдер покупает актив на пике цены из-за страха остаться в стороне от взрывного роста.',
-        example: 'Вместо покупки на волне всеобщей эйфории дожидаюсь коррекции к ключевым уровням.'
-    },
-    onepercentrule: {
-        term: 'Правило 1% Риска на сделку',
-        definition: 'Базовое правило риск-менеджмента: потеря в одной сделке при срабатывании стоп-лосса не должна превышать 1–2% от общего депозита.',
-        example: 'При депозите $10,000 максимальный риск на сделку строго ограничен суммой $100.'
-    },
-    revengetrading: {
-        term: 'Тильт и Месть Рынку (Revenge Trading)',
-        definition: 'Эмоциональные неконтролируемые сделки с завышенным плечом сразу после убытка в попытке мгновенно отыграться.',
-        example: 'После получения двух стоп-лоссов закрываю терминал до следующего дня для сохранения дисциплины.'
-    },
-    risk_reward_calc: {
-        term: 'Соотношение Риск/Прибыль (Risk-to-Reward)',
-        definition: 'Математическое отношение потенциального убытка по стоп-лоссу к планируемой прибыли по тейк-профиту. Рекомендуемый минимум от 1:2 или 1:3.',
-        example: 'Рискуя $50 ради потенциальной прибыли $150, мы получаем выгодное соотношение 1:3.'
-    },
-    orderbook_depth: {
-        term: 'Биржевой Стакан (Order Book Depth)',
-        definition: 'Список активных лимитных заявок на покупку (Bids) и продажу (Asks) актива в реальном времени, отражающий плотность ликвидности.',
-        example: 'Крупная лимитная плотность в стакане послужила дополнительным подтверждением отскока.'
+    blockchain_basics: {
+        term: 'Что такое Блокчейн и как он работает',
+        definition: 'Децентрализованный распределенный реестр, где записи о транзакциях объединяются в криптографически защищенные блоки. Копия реестра хранится на тысячах узлов, поэтому ни один банк или государство не могут отменить подтвержденный перевод.',
+        example: 'Перевод $50,000 в блокчейне занимает несколько секунд с комиссией менее $1 без банковских посредников.'
     },
     cryptocurrency_basics: {
-        term: 'Основы криптовалют',
-        definition: 'Цифровые активы, защищенные криптографией и функционирующие в децентрализованных распределенных реестрах без банков.',
-        example: 'Биткоин и эфириум обеспечивают прямые одноранговые (P2P) переводы по всему миру.'
+        term: 'Что такое Криптовалюта, Альткоины и Токеномика',
+        definition: 'Цифровые активы, защищенные криптографией: от Bitcoin до блокчейнов смарт-контрактов (ETH, SOL, TON), DeFi и стейблкоинов. Перед покупкой трейдер всегда проверяет капитализацию (Market Cap), ликвидность и график разблокировок (Vesting).',
+        example: 'Проверка календаря разлоков перед покупкой защищает от дампа при выходе 20% токенов ранних фондов.'
     },
     mining_intro: {
-        term: 'Майнинг и Proof-of-Work',
-        definition: 'Механизм защиты и консенсуса блокчейна, при котором вычислительные мощности решают криптографические задачи для добавления новых блоков.',
-        example: 'Майнеры получают вознаграждение за каждый валидированный блок в сети Bitcoin.'
+        term: 'Майнинг, Proof-of-Work (PoW) и Proof-of-Stake (PoS)',
+        definition: 'В Proof-of-Work (Bitcoin) сеть защищают майнеры вычислительной мощностью оборудования. В Proof-of-Stake (Ethereum, TON, Solana) безопасность поддерживают валидаторы, блокирующие монеты в стейкинге.',
+        example: 'Стейкинг TON или ETH приносит ~3.5–5% годовых за участие в защите сети.'
     },
     ethereum_contracts: {
-        term: 'Ethereum и Смарт-контракты',
-        definition: 'Автономные программные контракты, исполняющиеся в сети Ethereum точно по коду без возможности цензуры или вмешательства третьих лиц.',
-        example: 'Децентрализованные протоколы DeFi работают полностью на смарт-контрактах.'
+        term: 'Ethereum (ETH), TON, Solana и Смарт-контракты',
+        definition: 'Автономные программные контракты в блокчейне, исполняющие условия сделки автоматически без посредников — фундамент бирж DEX, протоколов DeFi и Web3.',
+        example: 'При обмене TON на USDT через DEX смарт-контракт мгновенно отправляет USDT в момент получения TON.'
+    },
+    stablecoins_intro: {
+        term: 'Стейблкоины (USDT, USDC): Цифровой Доллар трейдера',
+        definition: 'Криптовалюты со стабильным курсом 1:1 к доллару США, обеспеченные казначейскими облигациями США и денежными резервами. Главная базовая валюта для фиксации прибыли.',
+        example: 'Когда BTC достиг цели $68,000, трейдер зафиксировал позицию в USDT и переждал коррекцию рынка на -15%.'
+    },
+    wallets_storage: {
+        term: 'Кошельки: Холодные, Горячие и Защита Сид-фразы',
+        definition: 'Хранение на бирже означает, что ключами владеет биржа. Некастодиальные и холодные аппаратные кошельки (Ledger, Trezor, Tonkeeper) дают 100% контроль через секретную сид-фразу из 12–24 слов.',
+        example: 'Держу 80% капитала на холодном аппаратном кошельке, а 20% рабочего торгового депозита — на бирже.'
+    },
+    account_security_2fa: {
+        term: 'Защита аккаунта: Аппаратный 2FA, Белые списки и Anti-Phishing',
+        definition: 'Обязательный стандарт безопасности: двухфакторная аутентификация через приложение Authenticator или ключ YubiKey (не SMS!), белый список адресов вывода (Whitelist) и антифишинговый код.',
+        example: 'Белый список адресов заблокировал вывод средств злоумышленником даже после утечки пароля от почты.'
+    },
+    p2p_trading_guide: {
+        term: 'P2P Торговля и Безопасность: Покупка с банковской карты',
+        definition: 'Покупка и продажа USDT напрямую другим пользователям под защитой эскроу биржи. Главное правило: отпускайте крипту только после проверки зачисленных денег в официальном приложении вашего банка.',
+        example: 'Мошенник прислал поддельную SMS от банка, но продавец проверил баланс в приложении банка и открыл апелляцию, сохранив 1,000 USDT.'
+    },
+    spot_vs_futures: {
+        term: 'Что такое Трейдинг: Long vs Short, Спот против Фьючерсов',
+        definition: 'Трейдинг — это системное извлечение прибыли из колебаний цены за счет математического преимущества и контроля риска. Зарабатывать можно в обе стороны: LONG (покупка на рост цены) и SHORT (заработок на падении цены). На СПОТЕ вы покупаете реальную монету 1:1 без риска ликвидации. На ФЬЮЧЕРСАХ вы торгуете контрактами с плечом, где обязателен Stop-Loss.',
+        example: 'LONG на споте: купили 10 SOL по $140 и продали по $168 (+$280 чистой прибыли без риска ликвидации). SHORT на фьючерсах: вход от сопротивления $66,000 со стопом $66,800 и тейком $62,500.'
+    },
+    orders_guide: {
+        term: 'Типы биржевых ордеров: Market, Limit, Stop-Loss и Take-Profit',
+        definition: 'Market исполняется мгновенно по текущей цене. Limit ждет выбранную вами лучшую цену в стакане с низкой комиссией. Stop-Loss автоматически ограничивает убыток, а Take-Profit фиксирует прибыль на цели.',
+        example: 'Лимитный ордер на покупку BTC по $61,500 со стопом $60,700 сработал ночью и утром закрылся по Take-Profit на $64,000 (+$2,500 на 1 BTC).'
+    },
+    risk_reward_calc: {
+        term: 'Математика прибыли: Соотношение Риск/Прибыль (R:R 1:3)',
+        definition: 'Главный секрет прибыльного трейдинга — асимметрия риска к прибыли (R:R 1:3), когда потенциальная прибыль втрое превышает риск по стоп-лоссу. Одна прибыльная сделка перекрывает три стопа подряд.',
+        example: 'При риске $20 и цели $60 (1:3), даже при 50% успешных сделок из 10 трейдов вы получаете +$200 чистой прибыли.'
+    },
+    orderbook_depth: {
+        term: 'Биржевой Стакан (Order Book), Ликвидность и Спуфинг',
+        definition: 'Список реальных лимитных заявок на покупку (Bids) и продажу (Asks). Крупные игроки иногда выставляют ложные стены ордеров (Спуфинг) и убирают их перед самым подходом цены.',
+        example: 'Реальная лимитная плотность на 1,200 ETH на уровне $2,400 поглотила продажи и дала точку входа в лонг.'
+    },
+    pinbar_hammer: {
+        term: '1. Бычий Молот и Пин-бар (Hammer / Pin Bar Rejection)',
+        definition: 'Один из самых надежных свечных паттернов разворота на поддержке: маленькое тело в верхней части и длинная нижняя тень (в 2.5–3 раза длиннее тела), показывающая агрессивный откуп пролива покупателями.',
+        example: 'На BTC/USDT 4H цена коснулась поддержки $60,000, оставила тень до $59,100 и закрылась Молотом на $60,350. Вход $60,400, Стоп $58,950, Тейк $64,500 (R:R 1:2.8).'
+    },
+    engulfing: {
+        term: '2. Бычье Поглощение (Bullish Engulfing)',
+        definition: 'Мощная двухсвечная формация разворота на поддержке: полнотелая зеленая свеча полностью перекрывает (поглощает) тело предыдущей красной свечи на повышенном объеме.',
+        example: 'На ETH/USDT 1H у поддержки $2,450 сформировалось бычье поглощение с закрытием на $2,495. Вход $2,495, Стоп $2,435, Тейк $2,675 (R:R 1:3.0).'
+    },
+    morning_star: {
+        term: '3. Утренняя Звезда (Morning Star — 3-свечной разворот дна)',
+        definition: 'Классическая модель из 3 свечей на дне: 1) длинная красная свеча падения, 2) маленькая свеча торможения («звезда») на поддержке, 3) мощная зеленая свеча, закрывающаяся выше середины первой.',
+        example: 'SOL/USDT 4H после падения к $125 сформировал «Утреннюю Звезду» с входом на $133, стопом $123.50 и целью $162 (R:R 1:3.0).'
+    },
+    shooting_star: {
+        term: '4. Падающая Звезда (Shooting Star — Разворот на вершине)',
+        definition: 'Медвежий антипод Молота на вершине рынка: маленькое тело внизу и длинная верхняя тень. Показывает ловушку для покупателей на пробое сопротивления и жесткий сброс цены продавцами.',
+        example: 'BTC/USDT проколол сопротивление $69,500 тенью до $70,400 и закрылся «Падающей Звездой» на $68,900. Шорт под $68,750 со стопом $70,550 дал движение к $63,500.'
+    },
+    doji: {
+        term: '5. Свеча Доджи (Doji — Равновесие и истощение тренда)',
+        definition: 'Крестообразная свеча, у которой цены открытия и закрытия практически равны. Появление Доджи на сильном сопротивлении после ралли сигнализирует об истощении покупателей перед разворотом.',
+        example: 'После +40% роста TON на дневном графике у $7.20 появилась свеча Доджи, предупредившая о развороте и коррекции к $5.60.'
+    },
+    hns: {
+        term: '6. Голова и Плечи (Head & Shoulders — Главный разворот)',
+        definition: 'Эталонная фигура смены восходящего тренда: Левое плечо, более высокая Голова и пониженное Правое плечо на общей Линии шеи (Neckline). Пробой Линии шеи вниз запускает медвежий тренд.',
+        example: 'BTC сформировал Левое плечо на $67k, Голову на $70k, Правое плечо на $66.8k и после пробоя линии шеи $64k отработал цель $58,000.'
+    },
+    double_top: {
+        term: '7. Двойная Вершина (Double Top — Формация «M»)',
+        definition: 'Разворотный паттерн в форме буквы «M» на сопротивлении: цена дважды тестирует потолок, не может его пробить на падающих объемах и пробивает центральную Линию шеи вниз.',
+        example: 'ETH дважды отбился от сопротивления $3,550 и после пробоя линии шеи $3,350 отработал высоту фигуры ($200) до $3,150.'
+    },
+    double_bottom: {
+        term: '8. Двойное Дно (Double Bottom — Формация «W»)',
+        definition: 'Бычья разворотная фигура «W» на дне рынка: покупатели дважды защищают уровень поддержки и пробивают верхнюю Линию шеи на высоком объеме.',
+        example: 'SOL дважды отскочил от поддержки $120 и после пробоя линии шеи $135 вырос к расчетной цели $151.'
+    },
+    bullflag: {
+        term: '9. Бычий Флаг (Bull Flag — Импульс и продолжение)',
+        definition: 'Паттерн продолжения сильного тренда: стремительный вертикальный рост (Флагшток) сменяется короткой наклонной консолидацией в узком канале (Флаге), после чего следует второй импульс вверх на высоту флагштока.',
+        example: 'TON вырос с $5.00 до $6.20 (+$1.20 Флагшток), откорректировался во флаге к $5.85 и на пробое $6.00 достиг цели $7.05 (R:R 1:4.7).'
+    },
+    cup_handle: {
+        term: '10. Чашка с Ручкой (Cup & Handle — Институциональное накопление)',
+        definition: 'Плавное U-образное дно накопления («Чашка») и короткий финальный откат под сопротивлением («Ручка») для стряхивания слабых рук перед взрывным пробоем уровня вверх.',
+        example: 'На 4H графике BNB сформировал Чашку $580 → $510 → $580 и Ручку до $560. Пробой $582 со стопом $558 дал рост до $652.'
+    },
+    asc_triangle: {
+        term: '11. Восходящий Треугольник (Ascending Triangle — Поджатие уровня)',
+        definition: 'Горизонтальное сопротивление сверху и постоянно повышающиеся минимумы снизу (Higher Lows). Покупатели агрессивно выкупают предложение под потолком вплоть до импульсного пробоя вверх.',
+        example: 'BTC трижды тестировал сопротивление $65,000 при растущих минимумах ($61.5k → $62.8k → $63.9k) и пробил уровень вверх до $68,800.'
+    },
+    desc_triangle: {
+        term: '12. Нисходящий Треугольник (Descending Triangle — Пробой поддержки)',
+        definition: 'Горизонтальная поддержка снизу и понижающиеся максимумы сверху (Lower Highs). Давление продавцов истощает лимитный спрос и приводит к каскадному пробою поддержки вниз.',
+        example: 'Понижающиеся максимумы над поддержкой $1.00 привели к пробою уровня вниз и быстрому падению к $0.72.'
+    },
+    wedge_bull: {
+        term: '13. Бычий Падающий Клин (Falling Wedge — Пружина разворота)',
+        definition: 'Цена снижается между двумя сужающимися линиями. Амплитуда падения сжимается как пружина, сигнализируя об истощении продавцов перед резким пробоем верхней границы вверх.',
+        example: 'После сжатия ETH в падающем клине до $2,380 пробой верхней границы на $2,420 со стопом $2,365 вернул цену к $2,780 (R:R 1:6.5).'
+    },
+    wedge_bear: {
+        term: '14. Медвежий Восходящий Клин (Rising Wedge — Истощение роста)',
+        definition: 'Цена медленно ползет вверх в сужающемся канале на падающих объемах. Пробой нижней линии поддержки клина вызывает стремительный сброс цены к основанию фигуры.',
+        example: 'Подъем BTC в восходящем клине к $66,400 завершился пробоем нижней границы $65,800 и быстрым падением к $63,600.'
+    },
+    smc: {
+        term: '15. Концепция Smart Money (SMC): Снятие ликвидности (Sweep) и BOS',
+        definition: 'Институциональная механика: крупный капитал делает ложный прокол уровня поддержки вниз, чтобы выкупить стоп-лоссы розничных трейдеров (Liquidity Sweep $$$), после чего разворачивает рынок вверх со сломом структуры (BOS).',
+        example: 'Снятие стопов под $60,000 (прокол до $59,350) с последующим сломом структуры BOS на $61,200 дало вход на откате $60,400 с целью $66,000 (R:R 1:5.1).'
+    },
+    orderblock: {
+        term: '16. Институциональный Ордер-Блок (Order Block / OB)',
+        definition: 'Последняя медвежья свеча перед мощным бычьим импульсом со сломом структуры (BOS). В этой зоне остаются незаполненные лимитные заявки институционалов, дающие снайперский отскок при первом ретесте.',
+        example: 'Ретест 1H бычьего Ордер-Блока ($142–$144) на SOL со стопом $141.60 дал импульс к $154.00 (R:R 1:5.5).'
+    },
+    fvg: {
+        term: '17. Имбаланс Цены (Fair Value Gap / FVG · Уровень 50% CE)',
+        definition: 'Трехсвечной разрыв ликвидности между верхней тенью 1-й свечи и нижней тенью 3-й свечи. Цена возвращается как магнит к середине 50% этого разрыва (CE) перед продолжением тренда.',
+        example: 'Лимитный ордер от середины 50% зоны FVG ($62,600) на BTC идеально поймал откат перед ростом к $65,800.'
+    },
+    onepercentrule: {
+        term: 'Золотое Правило 1% Риска на сделку',
+        definition: 'Базовый закон выживания на рынке: потеря при срабатывании стоп-лосса в одной сделке никогда не должна превышать 1–2% от общего торгового капитала.',
+        example: 'При депозите $10,000 максимальный риск на одну сделку строго ограничен суммой $100.'
+    },
+    fomo_psychology: {
+        term: 'Как победить Синдром FOMO и Панику (FUD)',
+        definition: 'FOMO заставляет новичков покупать на самой вершине после +150% роста. Профессионал никогда не догоняет уходящий поезд, а ждет отката в зону OB / FVG.',
+        example: 'Вместо покупки на зеленой свече +35% дожидаемся спокойной коррекции к уровню поддержки с коротким стопом.'
+    },
+    revengetrading: {
+        term: 'Тильт и Торговля из Мести (Revenge Trading)',
+        definition: 'Попытка мгновенно отыграть убыток удвоением плеча. Профессиональное правило: после 2 стоп-лоссов подряд терминал закрывается на 24 часа.',
+        example: 'Остановка торговли после двух плановых стопов по -1% сохранила 98% депозита от эмоционального слива.'
     }
 };
 
@@ -294,9 +403,9 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const t = (key: string) => getTranslation(settings?.language || 'en', key);
 
     const [filter, setFilter] = useState<AcademyCategory>(
-        selectedAcademyCategory || 'BASICS'
+        selectedAcademyCategory || 'ALL'
     );
-    const [expandedId, setExpandedId] = useState<string | null>(null);
+    const [expandedId, setExpandedId] = useState<string | null>('bitcoin_intro');
     const [search, setSearch] = useState('');
     const [activeDrillTerm, setActiveDrillTerm] = useState<AcademyTerm | null>(null);
     const [activeVideoLesson, setActiveVideoLesson] = useState<AcademyTerm | null>(null);
@@ -349,7 +458,7 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
         if (selectedAcademyCategory) {
             setFilter(selectedAcademyCategory);
         } else {
-            setFilter('BASICS');
+            setFilter('ALL');
         }
     }, [selectedAcademyCategory]);
 
@@ -379,18 +488,40 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
         return ACADEMY_I18N[academyLang]?.[key] || ACADEMY_I18N['uk']?.[key] || key;
     }, [academyLang]);
 
-    const currentLanguage: Language = academyLang === 'en' ? 'en' : 'ua';
+    const currentLanguage: string = academyLang === 'en' ? 'en' : 'ua';
     const currentContent = useMemo(() => {
         const baseItems = ACADEMY_DATABASE?.[currentLanguage] || ACADEMY_DATABASE?.['en'] || [];
         return baseItems.map(item => {
+            if (academyLang === 'ru' && ACADEMY_RUSSIAN_TERMS[item.id]) {
+                const ruItem = ACADEMY_RUSSIAN_TERMS[item.id];
+                const acLesson = ACADEMY_LESSONS_MAP.get(item.id);
+                const res = acLesson ? resolveLessonVariant(acLesson, academyLang) : null;
+                return {
+                    ...item,
+                    term: ruItem.term,
+                    definition: ruItem.definition,
+                    example: ruItem.example || item.example,
+                    videoData: res?.variant?.videoId ? {
+                        youtubeId: res.variant.videoId,
+                        title: res.variant.title,
+                        duration: res.variant.duration || item.videoData?.duration || '5 мин',
+                        sourceName: res.variant.provider === 'binance' ? 'Binance Academy' : res.variant.provider === 'bybit' ? 'Bybit Learn' : 'OKX Learn',
+                        takeaways: item.videoData?.takeaways || [],
+                        officialArticleUrl: res.variant.officialArticleUrl,
+                        fallbackUrl: res.variant.fallbackUrl,
+                        spokenLanguage: res.variant.spokenLanguage,
+                        subtitleLanguages: res.variant.subtitleLanguages
+                    } : item.videoData
+                };
+            }
             const acLesson = ACADEMY_LESSONS_MAP.get(item.id);
             if (acLesson) {
                 const res = resolveLessonVariant(acLesson, academyLang);
                 if (res && res.variant) {
                     return {
                         ...item,
-                        term: res.variant.title || item.term,
-                        definition: res.variant.description || item.definition,
+                        term: item.term || res.variant.title,
+                        definition: item.definition || res.variant.description,
                         videoData: res.variant.videoId ? {
                             youtubeId: res.variant.videoId,
                             title: res.variant.title,
@@ -404,14 +535,6 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         } : item.videoData
                     };
                 }
-            } else if (academyLang === 'ru' && ACADEMY_RUSSIAN_TERMS[item.id]) {
-                const ruItem = ACADEMY_RUSSIAN_TERMS[item.id];
-                return {
-                    ...item,
-                    term: ruItem.term,
-                    definition: ruItem.definition,
-                    example: ruItem.example || item.example
-                };
             }
             return item;
         });
@@ -419,12 +542,33 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
     const filteredItems = useMemo(() => {
         return (currentContent || []).filter(item => {
-            const matchesFilter = item.category === filter;
+            const matchesFilter = filter === 'ALL' || item.category === filter;
             const matchesSearch = (item.term || '').toLowerCase().includes((search || '').toLowerCase()) ||
-                                  (item.definition || '').toLowerCase().includes((search || '').toLowerCase());
+                                  (item.definition || '').toLowerCase().includes((search || '').toLowerCase()) ||
+                                  (item.example || '').toLowerCase().includes((search || '').toLowerCase());
             return matchesFilter && matchesSearch;
         });
     }, [currentContent, filter, search]);
+
+    // Auto-expand the first item whenever category filter changes so the screen is immediately informative
+    useEffect(() => {
+        if (filteredItems.length > 0 && (!expandedId || !filteredItems.some(i => i.id === expandedId))) {
+            setExpandedId(filteredItems[0].id);
+        }
+    }, [filter, filteredItems, expandedId]);
+
+    const jumpToTopic = (targetCategory: AcademyCategory, targetTermId: string) => {
+        triggerHaptic('medium');
+        setSearch('');
+        setFilter(targetCategory);
+        setExpandedId(targetTermId);
+        setTimeout(() => {
+            const el = document.getElementById(`academy-card-${targetTermId}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 120);
+    };
 
     // Overall Progress Calculation
     const totalTermsCount = currentContent.length || 1;
@@ -433,6 +577,15 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     }, [currentContent, completedIds]);
     const progressPercent = Math.min(100, Math.round((completedCount / totalTermsCount) * 100));
 
+    // Category Counts
+    const categoryCounts = useMemo(() => {
+        const counts: Record<string, number> = { ALL: currentContent.length };
+        currentContent.forEach(item => {
+            counts[item.category] = (counts[item.category] || 0) + 1;
+        });
+        return counts;
+    }, [currentContent]);
+
     // Dynamic Quiz generator for any term
     const getQuizForTerm = useCallback((item: AcademyTerm) => {
         const quizLang = academyLang === 'uk' ? 'ua' : (academyLang === 'ru' ? 'ru' : 'en');
@@ -440,13 +593,18 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
         if (specific) return specific;
 
         if (item.category === 'PATTERNS') {
-            const isBull = item.term.toLowerCase().includes('bull') || 
-                           item.term.toLowerCase().includes('hammer') || 
-                           item.term.toLowerCase().includes('cup') || 
-                           item.term.toLowerCase().includes('bottom') ||
-                           item.term.toLowerCase().includes('молот') ||
-                           item.term.toLowerCase().includes('быч') ||
-                           item.term.toLowerCase().includes('бичач');
+            const low = (item.term + ' ' + (item.visualType || '')).toLowerCase();
+            const isBear = low.includes('double_top') ||
+                           low.includes('head_shoulders') ||
+                           low.includes('desc_triangle') ||
+                           low.includes('wedge_bear') ||
+                           low.includes('shooting_star') ||
+                           low.includes('doji') ||
+                           low.includes('ведмеж') ||
+                           low.includes('медвеж') ||
+                           low.includes('голова') ||
+                           low.includes('падаюч');
+            const isBull = !isBear;
             return {
                 question: academyLang === 'ru' 
                     ? `Какое потенциальное направление движения показывает "${item.term}"?` 
@@ -454,15 +612,15 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                     ? `Який потенційний напрямок руху сигналізує "${item.term}"?` 
                     : `What direction does the "${item.term}" pattern typically indicate?`,
                 options: academyLang === 'ru'
-                    ? (isBull ? ["Восходящий (Бычий)", "Нисходящий (Медвежий)"] : ["Нисходящий (Медвежий)", "Восходящий (Бычий)"])
+                    ? (isBull ? ["Восходящий импульс / Лонг (Бычий сетап)", "Нисходящий обвал / Шорт"] : ["Нисходящий разворот / Шорт (Медвежий сетап)", "Восходящий импульс / Лонг"])
                     : academyLang === 'uk'
-                    ? (isBull ? ["Висхідний (Бичачий)", "Низхідний (Ведмежий)"] : ["Низхідний (Ведмежий)", "Висхідний (Бичачий)"])
-                    : (isBull ? ["Bullish Continuation", "Bearish Breakdown"] : ["Bearish Reversal", "Bullish Surge"]),
+                    ? (isBull ? ["Висхідний рух / Лонг (Бичачий сетап)", "Низхідний пробій / Шорт"] : ["Низхідний розворот / Шорт (Ведмежий сетап)", "Висхідний імпульс / Лонг"])
+                    : (isBull ? ["Bullish Continuation / Reversal Up", "Bearish Breakdown"] : ["Bearish Reversal / Breakdown", "Bullish Surge"]),
                 answer: academyLang === 'ru'
-                    ? (isBull ? "Восходящий (Бычий)" : "Нисходящий (Медвежий)")
+                    ? (isBull ? "Восходящий импульс / Лонг (Бычий сетап)" : "Нисходящий разворот / Шорт (Медвежий сетап)")
                     : academyLang === 'uk'
-                    ? (isBull ? "Висхідний (Бичачий)" : "Низхідний (Ведмежий)")
-                    : (isBull ? "Bullish Continuation" : "Bearish Reversal")
+                    ? (isBull ? "Висхідний рух / Лонг (Бичачий сетап)" : "Низхідний розворот / Шорт (Ведмежий сетап)")
+                    : (isBull ? "Bullish Continuation / Reversal Up" : "Bearish Reversal / Breakdown")
             };
         }
 
@@ -507,8 +665,9 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     };
 
     const categoriesList: { id: AcademyCategory; label: string; icon: string }[] = [
-        { id: 'BASICS', label: academyT('basics'), icon: '🚀' },
-        { id: 'TRADING', label: academyT('trading'), icon: '📈' },
+        { id: 'ALL', label: academyT('all'), icon: '📚' },
+        { id: 'BASICS', label: academyT('basics'), icon: '₿' },
+        { id: 'TRADING', label: academyT('trading'), icon: '📊' },
         { id: 'PATTERNS', label: academyT('patterns'), icon: '🕯️' },
         { id: 'SECURITY', label: academyT('security'), icon: '🛡️' },
         { id: 'PSYCHOLOGY', label: academyT('psychology'), icon: '🧠' },
@@ -522,12 +681,12 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             role="region"
             aria-label={academyT('title')}
-            className="fixed inset-0 z-[110] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
             {/* Top Navigation Bar */}
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-5 sm:px-6 py-4 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-5 sm:px-6 py-4 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-3">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose?.(); }}
@@ -545,7 +704,7 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         </div>
                         <p className="text-[9px] text-brand-cyan font-mono uppercase tracking-widest flex items-center gap-1">
                             <span>StorkCrypto Academy</span>
-                            <span className="text-slate-500">•</span>
+                            <span className="text-slate-500">·</span>
                             <span className="text-emerald-400 font-bold">{academyT('badge_subtitle')}</span>
                         </p>
                     </div>
@@ -567,11 +726,11 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-6 pt-4 pb-32 relative z-10">
+            <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-6 pt-4 pb-32 relative z-elevated max-w-5xl mx-auto w-full">
                 <UpgradeBanner />
 
-                {/* Visible Academy Language Selector Control (Section 3.2) */}
-                <div className="bg-brand-card/70 border border-brand-border/60 rounded-2xl p-3.5 mb-5 shadow-xl backdrop-blur-md">
+                {/* Visible Academy Language Selector Control */}
+                <div className="bg-brand-card/70 border border-brand-border/60 rounded-2xl p-3.5 mb-4 shadow-xl backdrop-blur-md">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-orbitron font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                             <span>🌐</span>
@@ -608,8 +767,70 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                     </div>
                 </div>
 
+                {/* QUICK-START FEATURED TOPICS STRIP (1-Tap Jump to Bitcoin, Trading, All 17 Patterns, Smart Money) */}
+                <div className="bg-gradient-to-r from-[#0a1226] via-[#070d1c] to-[#0a1226] border border-brand-cyan/25 rounded-2xl p-3.5 mb-4 shadow-xl">
+                    <div className="flex items-center justify-between mb-2.5">
+                        <span className="text-[9px] font-orbitron font-black text-brand-cyan uppercase tracking-wider">
+                            ⚡ {academyT('quick_start')}
+                        </span>
+                        <span className="text-[9px] font-mono text-slate-400">
+                            {totalTermsCount} {academyT('all').toLowerCase()}
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button
+                            type="button"
+                            onClick={() => jumpToTopic('BASICS', 'bitcoin_intro')}
+                            className="p-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-left transition-all active:scale-95"
+                        >
+                            <span className="text-[11px] font-bold text-amber-300 block leading-snug">
+                                {academyT('qs_bitcoin')}
+                            </span>
+                            <span className="text-[9px] font-mono text-slate-400 block mt-0.5">
+                                21M BTC · Halving · Video
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => jumpToTopic('TRADING', 'spot_vs_futures')}
+                            className="p-2.5 rounded-xl bg-brand-cyan/10 hover:bg-brand-cyan/20 border border-brand-cyan/30 text-left transition-all active:scale-95"
+                        >
+                            <span className="text-[11px] font-bold text-brand-cyan block leading-snug">
+                                {academyT('qs_trading')}
+                            </span>
+                            <span className="text-[9px] font-mono text-slate-400 block mt-0.5">
+                                Spot · Futures · Stop-Loss
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => jumpToTopic('PATTERNS', 'pinbar_hammer')}
+                            className="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-left transition-all active:scale-95"
+                        >
+                            <span className="text-[11px] font-bold text-emerald-300 block leading-snug">
+                                {academyT('qs_patterns')}
+                            </span>
+                            <span className="text-[9px] font-mono text-slate-400 block mt-0.5">
+                                {categoryCounts.PATTERNS || 17} графіків + приклади
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => jumpToTopic('PATTERNS', 'smc')}
+                            className="p-2.5 rounded-xl bg-brand-purple/10 hover:bg-brand-purple/20 border border-brand-purple/30 text-left transition-all active:scale-95"
+                        >
+                            <span className="text-[11px] font-bold text-purple-300 block leading-snug">
+                                {academyT('qs_smc')}
+                            </span>
+                            <span className="text-[9px] font-mono text-slate-400 block mt-0.5">
+                                Liquidity Sweep · BOS · FVG
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
                 {/* Interactive Academy Progress Card */}
-                <div className="bg-brand-card/70 border border-brand-border/60 rounded-2xl p-4 mb-6 shadow-xl backdrop-blur-md">
+                <div className="bg-brand-card/70 border border-brand-border/60 rounded-2xl p-4 mb-4 shadow-xl backdrop-blur-md">
                     <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
                             <ZapIcon className="w-4 h-4 text-brand-cyan animate-pulse" />
@@ -617,7 +838,7 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                 {academyT('progress')}
                             </span>
                         </div>
-                        <span className="text-[11px] font-mono font-bold text-brand-cyan">
+                        <span className="text-[11px] font-mono font-bold text-brand-cyan tabular-nums">
                             {completedCount} / {totalTermsCount} ({progressPercent}%)
                         </span>
                     </div>
@@ -636,36 +857,42 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                     </div>
                 </div>
 
-                {/* Responsive Category Navigation Tabs */}
+                {/* Responsive Category Navigation Tabs (6 tabs including ALL with counts) */}
                 <div 
                     role="tablist"
                     aria-label="Academy categories"
-                    className="flex sm:grid sm:grid-cols-5 gap-1.5 overflow-x-auto no-scrollbar bg-black/40 p-1.5 rounded-2xl border border-white/5 mb-6 shadow-inner"
+                    className="flex sm:grid sm:grid-cols-6 gap-1.5 overflow-x-auto no-scrollbar bg-black/40 p-1.5 rounded-2xl border border-white/10 mb-4 shadow-inner"
                 >
                     {categoriesList.map(cat => {
                         const isSelected = filter === cat.id;
+                        const count = categoryCounts[cat.id] || 0;
                         return (
                             <button
                                 key={cat.id}
                                 role="tab"
                                 aria-selected={isSelected}
                                 onClick={() => { triggerHaptic('selection'); setFilter(cat.id); }}
-                                className={`shrink-0 sm:shrink py-3 px-3 rounded-xl text-[9px] sm:text-[10px] font-black font-orbitron transition-all uppercase tracking-wider text-center flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan ${
+                                className={`shrink-0 sm:shrink min-h-[42px] py-2.5 px-3 rounded-xl text-[9px] sm:text-[10px] font-black font-orbitron transition-all uppercase tracking-wider text-center flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan ${
                                     isSelected 
-                                        ? 'bg-brand-card text-brand-cyan shadow-xl border border-brand-cyan/30' 
-                                        : 'text-slate-400 hover:text-white'
+                                        ? 'bg-brand-cyan text-black shadow-lg' 
+                                        : 'text-slate-300 hover:text-white hover:bg-white/5'
                                 }`}
                             >
                                 <span className="text-xs">{cat.icon}</span>
                                 <span>{cat.label}</span>
+                                <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded-md ${
+                                    isSelected ? 'bg-black/20 text-black font-black' : 'bg-white/5 text-slate-400'
+                                }`}>
+                                    {count}
+                                </span>
                             </button>
                         );
                     })}
                 </div>
 
                 {/* Search Bar */}
-                <div className="relative mb-6">
-                    <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                <div className="relative mb-5">
+                    <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input 
                         id="academy-search-input"
                         type="text" 
@@ -673,15 +900,15 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         aria-label={academyT('search_placeholder')}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="w-full bg-brand-card/40 border border-white/10 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan transition-all font-mono text-xs shadow-inner"
+                        className="w-full bg-brand-card/50 border border-white/15 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder-slate-400 focus:outline-none focus:border-brand-cyan transition-all font-mono text-xs shadow-inner"
                     />
                     {search && (
                         <button 
                             onClick={() => setSearch('')}
                             aria-label="Очистити пошук"
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-white bg-white/5 rounded-md px-2 py-1"
+                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-300 hover:text-white bg-white/10 rounded-md px-2 py-1"
                         >
-                            ESC
+                            ✕
                         </button>
                     )}
                 </div>
@@ -698,19 +925,21 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                             const isExpanded = expandedId === item.id;
                             const isInlineQuiz = activeInlineQuizId === item.id;
                             const quizData = getQuizForTerm(item);
+                            const hasVisualChart = Boolean(item.visualType && item.visualType !== 'NONE');
 
                             return (
                                 <div 
-                                    key={item.id} 
-                                    className={`bg-brand-card/60 border rounded-2xl overflow-hidden transition-all duration-300 ${
+                                    key={item.id}
+                                    id={`academy-card-${item.id}`}
+                                    className={`bg-brand-card/70 border rounded-2xl overflow-hidden transition-all duration-300 ${
                                         isExpanded 
-                                            ? 'border-brand-cyan shadow-[0_0_25px_rgba(0,240,255,0.12)]' 
+                                            ? 'border-brand-cyan shadow-[0_0_25px_rgba(0,240,255,0.14)]' 
                                             : isCompleted
-                                            ? 'border-brand-emerald/30 hover:border-brand-emerald/50'
-                                            : 'border-white/5 hover:border-brand-cyan/30'
+                                            ? 'border-brand-emerald/35 hover:border-brand-emerald/60'
+                                            : 'border-white/10 hover:border-brand-cyan/40'
                                     }`}
                                 >
-                                    {/* Card Header Accordion Trigger */}
+                                    {/* Card Header Accordion Trigger with 2-line preview & diagram badge */}
                                     <button
                                         type="button"
                                         aria-expanded={isExpanded}
@@ -721,38 +950,57 @@ const MediaScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                                                 setActiveInlineQuizId(null);
                                             }
                                         }}
-                                        className="w-full p-4 flex items-center justify-between text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/70"
+                                        className="w-full p-4 flex items-start justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/70"
                                     >
-                                        <div className="flex items-center gap-3 overflow-hidden pr-2">
-                                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center border transition-all shrink-0 ${
+                                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-all shrink-0 mt-0.5 ${
                                                 isExpanded 
                                                     ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan' 
                                                     : isCompleted
                                                     ? 'bg-brand-emerald/10 border-brand-emerald/40 text-brand-emerald'
-                                                    : 'bg-white/5 border-white/10 text-slate-500'
+                                                    : 'bg-white/5 border-white/10 text-slate-400'
                                             }`}>
                                                 <ChevronRightIcon className={`w-4 h-4 transition-transform duration-300 ${isExpanded ? 'rotate-90' : ''}`} />
                                             </div>
 
-                                            <div className="min-w-0">
+                                            <div className="min-w-0 flex-1">
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    <h4 className={`font-bold text-xs sm:text-sm tracking-wide truncate ${isExpanded ? 'text-brand-cyan' : isCompleted ? 'text-slate-200' : 'text-white'}`}>
+                                                    <h4 className={`font-bold text-xs sm:text-sm tracking-wide ${isExpanded ? 'text-brand-cyan' : 'text-white'}`}>
                                                         {item.term}
                                                     </h4>
+                                                    {hasVisualChart && (
+                                                        <span className="text-[9px] font-mono font-bold text-brand-cyan bg-brand-cyan/10 px-2 py-0.5 rounded-md border border-brand-cyan/30 shrink-0">
+                                                            {academyT('chart_badge')}
+                                                        </span>
+                                                    )}
                                                     {item.videoData && (
-                                                        <span className="text-[8px] font-mono font-bold text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded-md border border-yellow-400/30 flex items-center gap-1 shrink-0">
+                                                        <span className="text-[9px] font-mono font-bold text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded-md border border-yellow-400/30 flex items-center gap-1 shrink-0">
                                                             <PlayIcon className="w-2.5 h-2.5 fill-current" />
                                                             {item.videoData.duration}
                                                         </span>
                                                     )}
                                                 </div>
-                                                <span className="text-[8px] text-slate-500 font-mono uppercase tracking-wider">
-                                                    {academyT(item.category.toLowerCase())}
-                                                </span>
+
+                                                {/* Preview snippet when collapsed so user can read without guessing */}
+                                                {!isExpanded && (
+                                                    <p className="text-[11px] text-slate-400 font-sans line-clamp-2 mt-1 leading-relaxed">
+                                                        {item.definition}
+                                                    </p>
+                                                )}
+
+                                                <div className="flex items-center gap-2 mt-1.5 text-[9px] text-slate-500 font-mono uppercase tracking-wider">
+                                                    <span>{academyT(item.category.toLowerCase())}</span>
+                                                    {!isExpanded && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span className="text-brand-cyan/80 font-bold">{academyT('open_lesson')} →</span>
+                                                        </>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
 
-                                        <div className="shrink-0">
+                                        <div className="shrink-0 mt-0.5">
                                             {isCompleted ? (
                                                 <span className="text-[9px] font-black text-brand-emerald bg-brand-emerald/10 px-2.5 py-1 rounded-lg border border-brand-emerald/30 flex items-center gap-1">
                                                     <CheckIcon className="w-3 h-3" />

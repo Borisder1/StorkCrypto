@@ -5,6 +5,7 @@ import { ShieldIcon, TrendingUpIcon, ActivityIcon, ZapIcon, LinkIcon } from './i
 import { triggerHaptic } from '../utils/haptics';
 import { CopiedTrader } from '../types';
 import { walletService } from '../services/walletService';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface CopyStrategyModalProps {
     trader: CopiedTrader;
@@ -13,6 +14,7 @@ interface CopyStrategyModalProps {
 
 const CopyStrategyModal: React.FC<CopyStrategyModalProps> = ({ trader, onClose }) => {
     const { copyTrader, wallet, showToast } = useStore();
+    useScrollLock(true);
     
     const [collateral, setCollateral] = useState<string>('500');
     const [stopLoss, setStopLoss] = useState<string>('15');
@@ -22,13 +24,11 @@ const CopyStrategyModal: React.FC<CopyStrategyModalProps> = ({ trader, onClose }
     const [isSimulation, setIsSimulation] = useState<boolean>(false);
 
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') onClose();
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => { 
-            document.body.style.overflow = 'unset'; 
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [onClose]);
@@ -77,10 +77,10 @@ const CopyStrategyModal: React.FC<CopyStrategyModalProps> = ({ trader, onClose }
             role="dialog"
             aria-modal="true"
             aria-labelledby="syndicate-vault-title"
-            className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-modal flex items-end sm:items-center justify-center"
         >
             <div className="absolute inset-0 bg-black/95 backdrop-blur-md animate-fade-in" onClick={onClose}></div>
-            <div className="relative z-10 w-full sm:max-w-md bg-brand-bg border-t sm:border border-white/10 rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col max-h-[90vh] animate-slide-up-mobile">
+            <div className="relative z-elevated w-full sm:max-w-md bg-brand-bg border-t sm:border border-white/10 rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col max-h-[90vh] animate-slide-up-mobile">
                 
                 <div className="p-6 border-b border-white/5 bg-brand-card/50 flex justify-between items-center shrink-0">
                     <div>

@@ -77,13 +77,20 @@ const SentimentRadar: React.FC<{ score?: number }> = ({ score = 74 }) => {
 
 // Preset queries builder based on chosen language
 const getPresetQuestions = (lang: string) => {
-    if (lang === 'ua') {
+    const normalized = lang === 'ua' ? 'uk' : lang;
+    if (normalized === 'uk') {
         return [
             { key: 'portfolio', query: '📊 Як ця новина впливає на мій інвестиційний портфель?', label: 'Аналіз портфеля' },
             { key: 'swans', query: '⚠️ Оцінити приховані ризики та ймовірність події "Чорний Лебідь"?', label: 'Аудит чорного лебедя' },
             { key: 'tactic', query: '⚡ Сформувати тактичний 7-денний план торгівлі за цим сигналом?', label: '7-денний сценарій' },
         ];
-    } else if (lang === 'pl') {
+    } else if (normalized === 'ru') {
+        return [
+            { key: 'portfolio', query: '📊 Как эта новость влияет на мой инвестиционный портфель?', label: 'Анализ портфеля' },
+            { key: 'swans', query: '⚠️ Оценить скрытые риски и вероятность события "Чёрный лебедь"?', label: 'Аудит рисков' },
+            { key: 'tactic', query: '⚡ Сформировать тактический 7-дневный план торговли по сигналу?', label: '7-дневный план' },
+        ];
+    } else if (normalized === 'pl') {
         return [
             { key: 'portfolio', query: 'Jak ta wiadomość wpływa na mój portfel inwestycyjny?', label: 'Analiza portfela' },
             { key: 'swans', query: 'Oceń ukryte ryzyko i prawdopodobieństwo zdarzenia "Czarny Łabędź"?', label: 'Audyt ryzyka' },
@@ -193,7 +200,9 @@ const NewsScreen: React.FC = () => {
         triggerHaptic('medium');
         setLoadingAIQuery(prev => ({ ...prev, [stateKey]: true }));
         
-        const prompt = `You are StorkCrypto Senior cross-market AI Analyst. Analyze this news headline/event: "${articleHeadline}". Provide a highly tactical, professional, and clear answer to the user's inquiry: "${questionText}". Organize with highly readable brief paragraphs and clean bullet points. Answer strictly in the following language: ${settings.language === 'ua' ? 'Ukrainian' : settings.language === 'pl' ? 'Polish' : 'English'}. Be direct, and skip any conversational fluff or meta-comments.`;
+        const langCode = (settings.language as string) === 'ua' ? 'uk' : settings.language;
+        const langName = langCode === 'uk' ? 'Ukrainian' : langCode === 'ru' ? 'Russian' : langCode === 'pl' ? 'Polish' : 'English';
+        const prompt = `You are StorkCrypto Senior cross-market AI Analyst. Analyze this news headline/event: "${articleHeadline}". Provide a highly tactical, professional, and clear answer to the user's inquiry: "${questionText}". Organize with highly readable brief paragraphs and clean bullet points. Answer strictly in the following language: ${langName}. Be direct, and skip any conversational fluff or meta-comments.`;
         
         try {
             const result = await safeGenerate(prompt, { temperature: 0.25 });
@@ -536,7 +545,7 @@ const NewsScreen: React.FC = () => {
             <button 
                 onClick={() => setShowInfo(true)} 
                 aria-label="Інформація про новинну сітку Intel Grid"
-                className="fixed bottom-24 right-4 z-40 w-10 h-10 bg-brand-card/80 backdrop-blur border border-white/10 rounded-full flex items-center justify-center text-slate-400 hover:text-white shadow-lg"
+                className="fixed bottom-24 right-4 z-modal w-10 h-10 bg-brand-card/80 backdrop-blur border border-white/10 rounded-full flex items-center justify-center text-slate-400 hover:text-white shadow-lg"
             >
                 <InfoIcon className="w-5 h-5" />
             </button>

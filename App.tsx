@@ -178,15 +178,20 @@ const App: React.FC = () => {
         setShowCompetitorMatrix
     ]);
 
-    // Synchronize theme attribute on html/body and system colors
+    // Synchronize theme attribute, accent color, and language on html/body and system colors
     useEffect(() => {
         const currentTheme = settings?.themeMode || 'midnight';
+        const currentAccent = settings?.theme || 'cyan';
+        const currentLang = (settings?.language as string) === 'ua' ? 'uk' : (settings?.language || 'en');
         const isDaylight = currentTheme === 'daylight';
         const bgColor = THEME_BG_MODES[currentTheme as keyof typeof THEME_BG_MODES] || '#020617';
 
         if (typeof document !== 'undefined') {
             document.documentElement.setAttribute('data-theme', currentTheme);
             document.body.setAttribute('data-theme', currentTheme);
+            document.documentElement.setAttribute('data-accent', currentAccent);
+            document.body.setAttribute('data-accent', currentAccent);
+            document.documentElement.setAttribute('lang', currentLang);
 
             if (isDaylight) {
                 document.documentElement.classList.add('daylight');
@@ -214,7 +219,7 @@ const App: React.FC = () => {
                 tg.setBackgroundColor(bgColor);
             } catch (e) {}
         }
-    }, [settings?.themeMode]);
+    }, [settings?.themeMode, settings?.theme, settings?.language]);
 
     useEffect(() => {
         // @ts-ignore
@@ -243,6 +248,60 @@ const App: React.FC = () => {
         }
     }, [syncUserData, updateSettings, redeemReferral]);
 
+    // ⚡ STANDALONE LEGAL ROUTING (/terms and /privacy for TON Connect and Telegram compliance)
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    const isStandaloneLegal = pathname === '/terms' || pathname === '/privacy';
+    if (isStandaloneLegal) {
+        const isTerms = pathname === '/terms';
+        return (
+            <div className="min-h-screen w-screen bg-[#020617] text-white p-6 overflow-y-auto font-mono">
+                <div className="max-w-2xl mx-auto space-y-6 py-8">
+                    <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                        <div className="flex items-center gap-3">
+                            <span className="text-2xl">🦅</span>
+                            <span className="font-orbitron font-black text-lg text-brand-cyan tracking-wider">STORKCRYPTO</span>
+                        </div>
+                        <a 
+                            href="/" 
+                            className="px-4 py-2 bg-brand-cyan text-black font-orbitron font-bold text-xs uppercase rounded-xl hover:bg-white transition-colors"
+                        >
+                            ← {t('sub.back_btn')}
+                        </a>
+                    </div>
+                    <h1 className="text-xl font-bold font-orbitron uppercase text-white tracking-wide">
+                        {isTerms ? 'Умови використання (Terms of Service)' : 'Політика конфіденційності (Privacy Policy)'}
+                    </h1>
+                    <div className="space-y-4 text-xs text-slate-300 leading-relaxed bg-[#050b14] p-6 rounded-2xl border border-white/10 shadow-2xl">
+                        {isTerms ? (
+                            <>
+                                <p className="font-bold text-white text-sm">1. Загальні положення</p>
+                                <p>StorkCrypto надає виключно інформаційно-аналітичний інтерфейс для моніторингу відкритих блокчейн-даних. Сервіс не є брокером, фінансовим радником чи депозитарієм.</p>
+                                <p className="font-bold text-white text-sm">2. Ризики та відсутність гарантій</p>
+                                <p>Усі сигнали, теплові карти та розрахунки надаються за принципом «як є» (AS IS). Користувач несе одноосібну відповідальність за свої торгові та фінансові рішення.</p>
+                                <p className="font-bold text-white text-sm">3. Відповідальність та ліміти</p>
+                                <p>StorkCrypto не несе відповідальності за збитки внаслідок волатильності ринку, затримок постачальників котирувань або збоїв мереж блокчейну.</p>
+                                <p className="font-bold text-white text-sm">4. Політика цифрових підписок (Telegram Stars & TON)</p>
+                                <p>Підписки на цифрові аналітичні функції регулюються правилами Telegram Bot Developer Terms та виконуються через офіційні платежі Telegram Stars (XTR) або прямі перекази TON Connect. Зворотний зв'язок та підтримка здійснюються через офіційний канал @storkcrypto.</p>
+                            </>
+                        ) : (
+                            <>
+                                <p className="font-bold text-white text-sm">1. Збір та обробка даних</p>
+                                <p>StorkCrypto не зберігає особисті паролі, seed-фрази чи приватні ключі гаманців. Для аналітики використовуються лише публічні адреси та анонімні ідентифікатори сесій Telegram.</p>
+                                <p className="font-bold text-white text-sm">2. Локальне збереження (Storage)</p>
+                                <p>Налаштування інтерфейсу та мови зберігаються локально на пристрої користувача. Будь-які чутливі кеші автоматично очищуються при виході з облікового запису.</p>
+                                <p className="font-bold text-white text-sm">3. Зв'язок із підтримкою</p>
+                                <p>Запити щодо видалення або експорту даних приймаються за адресою contact@storkcrypto.io або через офіційного бота підтримки @storkcrypto.</p>
+                            </>
+                        )}
+                    </div>
+                    <div className="text-center text-[11px] text-slate-500 pt-4 font-mono">
+                        © 2026 StorkCrypto. Всі права захищено.
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     // ⚡ RENDER LOADING SCREEN (High Priority - 6.5s)
     if (isLoading) return <LoadingScreen onSkip={handleSkip} />;
 
@@ -251,10 +310,10 @@ const App: React.FC = () => {
     const isDaylight = settings?.themeMode === 'daylight';
 
     return (
-        <div data-theme={settings.themeMode} className={`h-[100dvh] w-screen bg-brand-bg ${isDaylight ? 'text-slate-900' : 'text-white'} overflow-hidden flex flex-col font-sans relative`}>
+        <div data-theme={settings.themeMode} data-accent={settings.theme || 'cyan'} className={`h-[100dvh] w-screen bg-brand-bg ${isDaylight ? 'text-slate-900' : 'text-white'} overflow-hidden flex flex-col font-sans relative`}>
             {/* Accessibility Skip Link */}
             <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-toast focus:px-4 focus:py-2 focus:bg-brand-cyan focus:text-black focus:font-bold focus:rounded-xl focus:shadow-lg">
-                Перейти до основного контенту
+                {t('nav.home')}
             </a>
             
             <OfflineIndicator />
@@ -278,7 +337,7 @@ const App: React.FC = () => {
                     <button 
                         onClick={() => { triggerHaptic('medium'); setIsAIChatOpen(!isAIChatOpen); }} 
                         aria-label="Open AI Assistant"
-                        className={`fixed bottom-20 right-4 z-50 w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-300 border border-brand-cyan/50 shadow-[0_0_15px_rgba(0,217,255,0.3)] ${isAIChatOpen ? 'scale-0' : 'bg-brand-cyan text-black'}`}
+                        className={`fixed bottom-20 right-4 z-sticky w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-300 border border-brand-cyan/50 shadow-[0_0_15px_rgba(0,217,255,0.3)] ${isAIChatOpen ? 'scale-0' : 'bg-brand-cyan text-black'}`}
                         style={{ backgroundColor: isAIChatOpen ? 'transparent' : 'var(--primary-color)' }}
                     >
                         <BotIcon className="w-5 h-5" />

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useStore } from '../../store';
 import { UserIcon, TrendingUpIcon, ActivityIcon, ShieldIcon, ChevronRightIcon, ZapIcon } from '../icons';
 import { triggerHaptic } from '../../utils/haptics';
@@ -18,35 +18,46 @@ export const SyndicateScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
     const { copiedTraders, stopCopying } = useStore();
     const [selectedTrader, setSelectedTrader] = useState<CopiedTrader | null>(null);
 
-    // Generate deterministic sparklines for each trader
-    const getChartData = (id: string, roi: number) => {
-        return useMemo(() => {
-            const seed = id.charCodeAt(0) + roi;
-            const data = [];
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !selectedTrader) onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose, selectedTrader]);
+
+    // Deterministic sparklines for each trader
+    const traderCharts = useMemo(() => {
+        const map: Record<string, { val: number }[]> = {};
+        for (const trader of TRADERS) {
+            const seed = trader.id.charCodeAt(0) + trader.roi;
+            const data: { val: number }[] = [];
             let val = 100;
             for (let i = 0; i < 20; i++) {
-                val += Math.sin(i + seed) * 10 + (Math.random() * 5);
+                val += Math.sin(i + seed) * 10 + ((i % 3) * 1.5);
                 data.push({ val });
             }
-            return data;
-        }, [id, roi]);
-    };
+            map[trader.id] = data;
+        }
+        return map;
+    }, []);
 
     return (
-        <div className="fixed inset-0 z-[110] bg-brand-bg flex flex-col overflow-hidden animate-fade-in h-[100dvh] w-full">
+        <div role="dialog" aria-modal="true" aria-labelledby="syndicate-screen-title" className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden animate-fade-in h-[100dvh] w-full">
             <TacticalBackground />
             
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
+                        aria-label="Закрити Синдикат"
                         className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 active:scale-90 transition-all shadow-lg"
                     >
                         <ChevronRightIcon className="w-6 h-6 rotate-180" />
                     </button>
                     <div>
                         <div className="flex items-center gap-1.5 animate-fade-in">
-                            <h1 className="font-orbitron text-lg font-black text-white tracking-widest uppercase italic">SYNDICATE_V1</h1>
+                            <h1 id="syndicate-screen-title" className="font-orbitron text-lg font-black text-white tracking-widest uppercase italic">SYNDICATE_V1</h1>
                             <HelpIndicator id="syndicate_hq" />
                         </div>
                         <p className="text-[8px] text-brand-purple font-mono uppercase">Social_Link: ESTABLISHED</p>
@@ -57,7 +68,7 @@ export const SyndicateScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-6 pt-6 pb-32 relative z-10">
+            <div className="flex-1 overflow-y-auto custom-scrollbar px-6 pt-6 pb-32 relative z-elevated">
                 <div className="bg-brand-purple/5 border border-brand-purple/20 rounded-[2rem] p-6 mb-8 shadow-inner">
                     <h3 className="text-[10px] font-black text-brand-purple uppercase tracking-[0.3em] font-orbitron flex items-center gap-2 mb-4">
                         <ZapIcon className="w-4 h-4" /> Neural_Mirror_Protocol
@@ -72,7 +83,7 @@ export const SyndicateScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 <div className="space-y-4">
                     {TRADERS.map(trader => {
                         const isCopying = copiedTraders.some(t => t.id === trader.id);
-                        const chartData = getChartData(trader.id, trader.roi);
+                        const chartData = traderCharts[trader.id] || [];
                         
                         return (
                             <div key={trader.id} className={`bg-brand-card/60 border rounded-[2rem] p-5 transition-all duration-300 relative overflow-hidden group ${isCopying ? 'border-brand-green bg-brand-green/5' : 'border-white/5 hover:border-brand-purple/30'}`}>
@@ -92,7 +103,7 @@ export const SyndicateScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
                                     </ResponsiveContainer>
                                 </div>
 
-                                <div className="flex justify-between items-start mb-6 relative z-10">
+                                <div className="flex justify-between items-start mb-6 relative z-elevated">
                                     <div className="flex items-center gap-4">
                                         <div className="w-14 h-14 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-center font-black text-brand-purple text-xl shadow-inner backdrop-blur-sm">
                                             {trader.name[0]}
@@ -108,7 +119,7 @@ export const SyndicateScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-3 gap-2 mb-6 relative z-10">
+                                <div className="grid grid-cols-3 gap-2 mb-6 relative z-elevated">
                                     <div className="bg-black/60 backdrop-blur-md rounded-xl p-2 text-center border border-white/5">
                                         <p className="text-[7px] text-slate-500 uppercase font-black mb-1">Win Rate</p>
                                         <p className="text-xs font-mono font-bold text-white">{trader.winRate}%</p>
@@ -126,14 +137,14 @@ export const SyndicateScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
                                 {isCopying ? (
                                     <button 
                                         onClick={() => { triggerHaptic('heavy'); stopCopying(trader.id); }}
-                                        className="w-full py-4 bg-brand-danger/10 border border-brand-danger/30 text-brand-danger font-black font-orbitron rounded-2xl text-[10px] uppercase tracking-widest hover:bg-brand-danger/20 transition-all relative z-10"
+                                        className="w-full py-4 bg-brand-danger/10 border border-brand-danger/30 text-brand-danger font-black font-orbitron rounded-2xl text-[10px] uppercase tracking-widest hover:bg-brand-danger/20 transition-all relative z-elevated"
                                     >
                                         Terminate Connection
                                     </button>
                                 ) : (
                                     <button 
                                         onClick={() => { triggerHaptic('medium'); setSelectedTrader(trader); }}
-                                        className="w-full py-4 bg-brand-purple text-white font-black font-orbitron rounded-2xl text-[10px] uppercase tracking-widest shadow-xl hover:shadow-brand-purple/20 transition-all active:scale-95 relative z-10"
+                                        className="w-full py-4 bg-brand-purple text-white font-black font-orbitron rounded-2xl text-[10px] uppercase tracking-widest shadow-xl hover:shadow-brand-purple/20 transition-all active:scale-95 relative z-elevated"
                                     >
                                         Deploy Neural Mirror
                                     </button>

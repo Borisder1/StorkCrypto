@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { getTranslation } from '../utils/translations';
 import { triggerHaptic } from '../utils/haptics';
 import { MASTER_ASSET_LIST } from '../services/priceService';
+import { useScrollLock } from '../utils/useScrollLock';
 
 interface AddAssetModalProps {
     onClose: () => void;
@@ -22,9 +23,10 @@ const AddAssetModal: React.FC<AddAssetModalProps> = ({ onClose, onAdd, mode = 'A
     const [amount, setAmount] = useState('');
     const [buyPrice, setBuyPrice] = useState('');
 
-    // 🔒 Lock Body Scroll & Escape listener
+    useScrollLock(true);
+
+    // Escape listener
     useEffect(() => {
-        document.body.style.overflow = 'hidden';
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 onClose();
@@ -32,7 +34,6 @@ const AddAssetModal: React.FC<AddAssetModalProps> = ({ onClose, onAdd, mode = 'A
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => { 
-            document.body.style.overflow = ''; 
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [onClose]);
@@ -69,13 +70,13 @@ const AddAssetModal: React.FC<AddAssetModalProps> = ({ onClose, onAdd, mode = 'A
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-asset-title"
-            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-modal flex items-end sm:items-center justify-center"
         >
             {/* Backdrop */}
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}></div>
             
             {/* Bottom Sheet Container */}
-            <div className="relative z-10 w-full sm:max-w-md bg-brand-bg rounded-t-3xl sm:rounded-2xl border-t sm:border border-brand-border shadow-[0_0_50px_rgba(0,229,255,0.2)] overflow-hidden flex flex-col max-h-[85vh] animate-slide-up-mobile sm:animate-zoom-in">
+            <div className="relative z-elevated w-full sm:max-w-md bg-brand-bg rounded-t-3xl sm:rounded-2xl border-t sm:border border-brand-border shadow-[0_0_50px_rgba(0,229,255,0.2)] overflow-hidden flex flex-col max-h-[85vh] animate-slide-up-mobile sm:animate-zoom-in">
                 
                 {/* Drag Handle */}
                 <div className="w-full flex justify-center pt-3 pb-1 sm:hidden bg-brand-card" onClick={onClose}>

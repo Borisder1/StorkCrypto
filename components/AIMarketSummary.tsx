@@ -127,7 +127,9 @@ export const AIMarketSummary: React.FC = () => {
         return summary;
     };
 
-    const formattedTime = lastUpdated.toLocaleTimeString('uk-UA', { 
+    const langCode = (settings?.language as string) === 'ua' ? 'uk' : (settings?.language || 'en');
+    const localeMap: Record<string, string> = { uk: 'uk-UA', ru: 'ru-RU', pl: 'pl-PL', en: 'en-US' };
+    const formattedTime = lastUpdated.toLocaleTimeString(localeMap[langCode] || 'en-US', { 
         hour: '2-digit', 
         minute: '2-digit', 
         second: '2-digit' 
@@ -152,10 +154,10 @@ export const AIMarketSummary: React.FC = () => {
                 </ResponsiveContainer>
             </div>
 
-            <div className="w-6 h-6 rounded-lg bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center shrink-0 mt-0.5 relative z-10">
+            <div className="w-6 h-6 rounded-lg bg-brand-cyan/10 border border-brand-cyan/30 flex items-center justify-center shrink-0 mt-0.5 relative z-elevated">
                 <BotIcon className={`w-3.5 h-3.5 text-brand-cyan ${loading ? 'animate-pulse' : ''}`} />
             </div>
-            <div className="flex-1 relative z-10">
+            <div className="flex-1 relative z-elevated">
                 <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
                         <span className="text-[9px] font-black text-brand-cyan uppercase tracking-widest font-orbitron">
@@ -174,11 +176,11 @@ export const AIMarketSummary: React.FC = () => {
                             type="button"
                             onClick={() => fetchSummary(true)}
                             disabled={isRefreshing}
-                            aria-label="Оновити ринкові дані"
+                            aria-label={t('insight.refresh')}
                             className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 active:scale-95 text-brand-cyan border border-brand-cyan/20 text-[9px] font-mono transition-all flex items-center gap-1"
                         >
                             <span className={isRefreshing ? 'animate-spin inline-block' : 'inline-block'}>↻</span>
-                            <span>{isRefreshing ? '...' : (statusBadge.label === 'ERROR' || statusBadge.label === 'STALE' ? 'Повторити' : 'Оновити')}</span>
+                            <span>{isRefreshing ? '...' : (statusBadge.label === 'ERROR' || statusBadge.label === 'STALE' ? t('insight.retry') : t('insight.refresh'))}</span>
                         </button>
                     </div>
                 </div>
@@ -188,13 +190,13 @@ export const AIMarketSummary: React.FC = () => {
                 <div className="mt-2 pt-1.5 border-t border-white/5 flex flex-wrap items-center justify-between gap-1 text-[9px] font-mono text-slate-400">
                     <div className="flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.textColor.replace('text-', 'bg-')} animate-pulse`}></span>
-                        <span>Джерело: <strong className="text-slate-300">
-                            {statusBadge.label === 'LIVE' ? 'Binance API · Онлайн сокет' : statusBadge.label === 'STALE' ? 'STALE (Кеш) · Поріг: 30с' : statusBadge.label === 'OFFLINE' ? 'Офлайн резерв' : 'Синхронізація'}
+                        <span>{t('insight.source_label')} <strong className="text-slate-300">
+                            {statusBadge.label === 'LIVE' ? t('insight.source_live') : statusBadge.label === 'STALE' ? t('insight.source_stale') : statusBadge.label === 'OFFLINE' ? t('insight.source_offline') : t('insight.source_sync')}
                         </strong></span>
                     </div>
                     <div className="flex items-center gap-2 text-slate-500">
-                        <span>Оновлено: <strong className="text-slate-400">{formattedTime}</strong></span>
-                        <span>· Авто: 30с</span>
+                        <span>{t('insight.updated_label')} <strong className="text-slate-400">{formattedTime}</strong></span>
+                        <span>{t('insight.auto_sync')}</span>
                     </div>
                 </div>
             </div>

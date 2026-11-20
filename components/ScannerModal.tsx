@@ -20,7 +20,7 @@ interface ScannerModalProps {
 const HeatmapGrid: React.FC<{ data: AssetMetrics[], onItemClick: (a: AssetMetrics) => void }> = ({ data, onItemClick }) => {
     const weightedData = useMemo(() => {
         return [...data]
-            .map(d => ({ ...d, weight: Math.random() * 100 + 10 }))
+            .map(d => ({ ...d, weight: Math.abs(d.change) * 10 + 10 }))
             .sort((a, b) => b.weight - a.weight); 
     }, [data]);
 
@@ -60,7 +60,7 @@ const ScannerListItem = React.memo(({ coin, onAssetClick, isAlpha, t }: {
             <div className={`relative overflow-hidden rounded-xl h-[80px] transition-all cursor-pointer active:scale-[0.98] group ${isAlpha ? 'bg-brand-purple/5 border-l-2 border-l-brand-purple border-y border-r border-white/5' : 'bg-[#0a0f1e]/60 border-b border-white/5 hover:bg-white/5'}`}>
                 <div className="absolute inset-0 bg-gradient-to-r from-brand-cyan/0 via-brand-cyan/5 to-brand-cyan/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 pointer-events-none"></div>
 
-                <div className="relative z-10 flex items-center justify-between p-3 h-full">
+                <div className="relative z-elevated flex items-center justify-between p-3 h-full">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-lg bg-black/40 flex items-center justify-center p-1.5 border border-white/5 group-hover:border-white/20 transition-colors">
                             <img 
@@ -161,11 +161,11 @@ const ScannerModal: React.FC<ScannerModalProps> = ({ onClose }) => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[120] bg-brand-bg flex flex-col overflow-hidden"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden"
         >
             <TacticalBackground />
             
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
@@ -189,7 +189,7 @@ const ScannerModal: React.FC<ScannerModalProps> = ({ onClose }) => {
                 </button>
             </div>
 
-            <div className="flex-grow overflow-y-auto custom-scrollbar relative z-10 p-4 space-y-6 pb-32">
+            <div className="flex-grow overflow-y-auto custom-scrollbar relative z-elevated p-4 space-y-6 pb-32">
                 <UpgradeBanner />
                 
                 <div className="flex gap-2 bg-black/40 p-1.5 rounded-2xl border border-white/5 shadow-inner shrink-0">

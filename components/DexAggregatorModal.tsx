@@ -126,6 +126,44 @@ const TRANSLATIONS = {
         warning_low: "⚠️ Niski poślizg może spowodować odrzucenie transakcji przy zmienności.",
         warning_high: "⚠️ Wysoki poślizg naraża Cię na ataki typu sandwich.",
         warning_ok: "🟢 Optymalny poślizg. Bezpieczny routing."
+    },
+    ru: {
+        title: "НЕЙРО_СВОП",
+        subtitle: "DeFi Роутер v3",
+        status: "СТАТУС: ОПЕРАЦИОННЫЙ",
+        pay: "Отдаёте",
+        receive: "Получаете",
+        balance: "Баланс",
+        slippage: "Проскальзывание",
+        slippage_info: "Контролирует риск фронтрана и отмены сделки из-за колебаний цены.",
+        route: "Оптимизация маршрута",
+        eco_route: "Эко-Маршрут",
+        eco_desc: "Многошаговый роутинг. Ниже газ, задержка 1.2с.",
+        hyper_route: "Гипердрайв",
+        hyper_desc: "Прямой роутер. Мгновенно, +0.1 TON газа.",
+        rate: "Курс обмена",
+        gas: "Сетевой газ",
+        connect_first: "Сначала подключите кошелёк",
+        execute: "Выполнить своп",
+        sign_req: "ТРЕБУЕТСЯ ПОДПИСЬ",
+        sign_desc: "Подтвердите взаимодействие со смарт-контрактом в вашем кошельке.",
+        sign_btn: "ПОДПИСАТЬ И ОТПРАВИТЬ",
+        gas_est: "Ожидаемый газ",
+        contract: "Контракт роутера",
+        network: "Целевая сеть",
+        broadcasting: "ВЫПОЛНЕНИЕ СВОПА",
+        step_1: "Подготовка криптографической полезной нагрузки...",
+        step_2: "Трансляция сделки в узлы мемпула...",
+        step_3: "Подтверждение изменений состояния в блоке...",
+        success_title: "СВОП ВЫПОЛНЕН",
+        success_desc: "Активы успешно обменены (Demo Router).",
+        tx_hash: "Идентификатор",
+        xp_earned: "Получено XP",
+        quest_updated: "Прогресс торговой миссии",
+        done: "ВЕРНУТЬСЯ В ТЕРМИНАЛ",
+        warning_low: "⚠️ Низкое проскальзывание может отменить сделку при волатильности.",
+        warning_high: "⚠️ Высокое проскальзывание повышает риск сэндвич-атак.",
+        warning_ok: "🟢 Оптимальное проскальзывание. Безопасный роутинг."
     }
 };
 
@@ -149,9 +187,10 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
         connectWallet
     } = useStore();
 
-    const lang = settings?.language || 'en';
+    const rawLang = settings?.language || 'en';
+    const lang = (rawLang as string) === 'uk' ? 'ua' : rawLang;
     const t = (key: string) => {
-        const dict = TRANSLATIONS[lang] || TRANSLATIONS['en'];
+        const dict = TRANSLATIONS[lang as keyof typeof TRANSLATIONS] || TRANSLATIONS['en'];
         return dict[key as keyof typeof dict] || key;
     };
 
@@ -182,16 +221,6 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
     const [generatedTxHash, setGeneratedTxHash] = useState('');
 
     // Load actual prices dynamically from the aggregate price engine
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                onClose();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [onClose]);
-
     useEffect(() => {
         const fetchPrices = async () => {
             try {
@@ -344,12 +373,12 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[150] bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
+            className="fixed inset-0 z-modal bg-brand-bg flex flex-col overflow-hidden h-[100dvh] w-full"
         >
             <TacticalBackground />
             
             {/* TOP HEADER CONTROLS */}
-            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-20">
+            <div className="safe-area-pt bg-brand-card/90 backdrop-blur-2xl border-b border-white/10 px-6 py-5 flex items-center justify-between shrink-0 relative z-elevated">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => { triggerHaptic('light'); onClose(); }}
@@ -370,7 +399,7 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
             </div>
 
             {/* MAIN DESKTOP/MOBILE COMPATIBLE AREA */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 relative z-10 flex flex-col items-center">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 relative z-elevated flex flex-col items-center">
                 
                 <div className="w-full max-w-md space-y-4">
                     
@@ -510,7 +539,7 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
                                     <label className="text-[9px] text-slate-400 uppercase font-black font-orbitron">{t('slippage')}</label>
                                     <div className="group relative">
                                         <InfoIcon className="w-3 h-3 text-slate-600 hover:text-slate-300 cursor-pointer" />
-                                        <div className="absolute bottom-6 left-0 w-48 p-2 bg-slate-900 border border-white/10 text-[8px] text-slate-300 font-sans rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+                                        <div className="absolute bottom-6 left-0 w-48 p-2 bg-slate-900 border border-white/10 text-[8px] text-slate-300 font-sans rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-dropdown">
                                             {t('slippage_info')}
                                         </div>
                                     </div>
@@ -674,7 +703,7 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-[160] flex items-end justify-center bg-black/80 backdrop-blur-sm"
+                        className="fixed inset-0 z-modal flex items-end justify-center bg-black/80 backdrop-blur-sm"
                     >
                         <div className="fixed inset-0" onClick={() => setIsSigning(false)}></div>
                         
@@ -683,7 +712,7 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
                             animate={{ y: 0 }}
                             exit={{ y: '100%' }}
                             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                            className="relative z-10 w-full max-w-md bg-brand-bg border-t border-white/10 rounded-t-[2.5rem] p-6 shadow-2xl space-y-6"
+                            className="relative z-elevated w-full max-w-md bg-brand-bg border-t border-white/10 rounded-t-[2.5rem] p-6 shadow-2xl space-y-6"
                         >
                             <div className="text-center">
                                 <div className="w-16 h-16 rounded-full bg-brand-purple/10 border border-brand-purple/30 flex items-center justify-center mx-auto mb-4 animate-pulse">
@@ -741,7 +770,7 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
             {/* MODAL 2: NETWORK BROADCAST LOADER */}
             <AnimatePresence>
                 {isLoading && (
-                    <div className="fixed inset-0 z-[170] bg-[#020617]/95 flex flex-col items-center justify-center p-6 text-center">
+                    <div className="fixed inset-0 z-modal bg-[#020617]/95 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-24 h-24 relative mb-6">
                             <div className="absolute inset-0 border-4 border-slate-800 rounded-full"></div>
                             <div className="absolute inset-0 border-4 border-brand-cyan border-t-transparent rounded-full animate-spin"></div>
@@ -765,7 +794,7 @@ const DexAggregatorModal: React.FC<DexAggregatorModalProps> = ({ onClose }) => {
                     <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="fixed inset-0 z-[180] bg-black/95 backdrop-blur-md flex items-center justify-center p-6 overflow-y-auto overscroll-contain"
+                        className="fixed inset-0 z-modal bg-black/95 backdrop-blur-md flex items-center justify-center p-6 overflow-y-auto overscroll-contain"
                     >
                         <motion.div 
                             initial={{ scale: 0.9, opacity: 0 }}
