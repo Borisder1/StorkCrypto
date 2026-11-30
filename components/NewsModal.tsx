@@ -19,6 +19,8 @@ import { useStore } from '../store';
 import { getTranslation } from '../utils/translations';
 import { TacticalBackground } from './TacticalBackground';
 import { triggerHaptic } from '../utils/haptics';
+import USMacroCalendarPanel from './USMacroCalendarPanel';
+import { type Language } from '../types';
 
 // Preset queries builder based on chosen language
 const getPresetQuestions = (lang: string) => {
@@ -281,38 +283,8 @@ const NewsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
 
             <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 pb-32 relative z-elevated">
-                {/* Macro Market Pulse Barometer */}
-                <div className="bg-gradient-to-r from-brand-card/90 via-[#0a1122]/90 to-brand-card/90 border border-brand-purple/30 rounded-3xl p-4 shadow-xl backdrop-blur-xl">
-                    <div className="flex items-center justify-between mb-3 border-b border-white/5 pb-2">
-                        <div className="flex items-center gap-2">
-                            <GlobeIcon className="w-4 h-4 text-brand-cyan animate-pulse" />
-                            <span className="font-orbitron text-xs font-black text-white uppercase tracking-wider">
-                                {isUk ? 'МАКРОЕКОНОМІЧНИЙ БАРОМЕТР' : isRu ? 'МАКРОЭКОНОМИЧЕСКИЙ БАРОМЕТР' : 'MACRO MARKET PULSE'}
-                            </span>
-                        </div>
-                        <span className="text-[8px] font-mono font-bold px-2 py-0.5 rounded bg-brand-cyan/10 text-brand-cyan border border-brand-cyan/30">
-                            {isUk ? 'ВЕРДИКТ ШІ: ПОМІРНИЙ РІСТ' : isRu ? 'ВЕРДИКТ ИИ: НАКОПЛЕНИЕ' : 'AI VERDICT: ACCUMULATION'}
-                        </span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div className="bg-black/50 p-2.5 rounded-2xl border border-white/5">
-                            <p className="text-[8px] font-mono text-slate-500 uppercase">Ставка ФРС (FED)</p>
-                            <p className="text-xs font-mono font-bold text-white">5.25% <span className="text-[8px] text-yellow-400 font-normal">Пауза</span></p>
-                        </div>
-                        <div className="bg-black/50 p-2.5 rounded-2xl border border-white/5">
-                            <p className="text-[8px] font-mono text-slate-500 uppercase">Індекс Долара (DXY)</p>
-                            <p className="text-xs font-mono font-bold text-emerald-400">101.8 <span className="text-[8px] text-emerald-300">-0.4% ↓</span></p>
-                        </div>
-                        <div className="bg-black/50 p-2.5 rounded-2xl border border-white/5">
-                            <p className="text-[8px] font-mono text-slate-500 uppercase">Зв'язок з S&P 500</p>
-                            <p className="text-xs font-mono font-bold text-brand-cyan">+0.78 <span className="text-[8px] text-slate-400 font-normal">Сильний</span></p>
-                        </div>
-                        <div className="bg-black/50 p-2.5 rounded-2xl border border-white/5">
-                            <p className="text-[8px] font-mono text-slate-500 uppercase">Геополітика & Нафта</p>
-                            <p className="text-xs font-mono font-bold text-amber-400">Помірний <span className="text-[8px] text-slate-400">Хедж у Золото</span></p>
-                        </div>
-                    </div>
-                </div>
+                {/* Live US Macro Countdown, Local Timezone, High-Impact Releases & Gold/DXY/SPX Proxies */}
+                <USMacroCalendarPanel language={langCode as Language} compact={false} />
 
                 {/* Quick Category Filters */}
                 <div className="flex gap-2 overflow-x-auto no-scrollbar py-1" role="tablist" aria-label="Фільтри категорій новин">

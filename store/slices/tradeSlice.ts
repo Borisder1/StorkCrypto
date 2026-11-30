@@ -1,5 +1,5 @@
 import { StateCreator } from 'zustand';
-import { StoreState, TradeSlice, Transaction, ShadowTrade } from '../../types';
+import { StoreState, TradeSlice, Transaction, ShadowTrade, JournalTradeRecord } from '../../types';
 import { walletService, ChainType } from '../../services/walletService';
 import { BASELINE_PRICES } from '../../services/priceService';
 import { getTonConnectUI } from '../../services/tonConnectService';
@@ -107,8 +107,48 @@ export const createTradeSlice: StateCreator<StoreState, [], [], TradeSlice> = (s
             aiComment: clampedPnl >= 0 ? 'Closed in profit' : 'Risk stop triggered',
         };
 
+        const estimatedFeeUsd = +(position.size * 0.0008).toFixed(2);
+        const riskDistance = position.sl && position.sl > 0
+            ? Math.abs(position.entryPrice - position.sl)
+            : position.entryPrice * 0.02;
+        const unitQty = position.entryPrice > 0 ? position.size / position.entryPrice : 0;
+        const riskUsd = Math.max(1, riskDistance * unitQty);
+        const rMultiple = +((clampedPnl - estimatedFeeUsd) / riskUsd).toFixed(2);
+        const stopRespected = position.sl
+            ? (position.side === 'LONG' ? exitPrice >= position.sl * 0.992 : exitPrice <= position.sl * 1.008)
+            : clampedPnl >= -position.amount * 0.5;
+        const earlyProfitClose = Boolean(
+            clampedPnl > 0 &&
+            position.tp &&
+            (position.side === 'LONG' ? exitPrice < position.tp * 0.985 : exitPrice > position.tp * 1.015)
+        );
+
+        const journalEntry: JournalTradeRecord = {
+            id: `jrn_${position.id}`,
+            source: 'DEMO_SYNC',
+            symbol: position.ticker,
+            side: position.side,
+            timeframe: '1h',
+            strategyGroup: 'STORK_SIGNAL',
+            signalTime: position.openTime,
+            fillTime: position.openTime,
+            closedAt: new Date().toISOString(),
+            entryPrice: position.entryPrice,
+            exitPrice,
+            stopLoss: position.sl,
+            sizeUsd: position.size,
+            feesUsd: estimatedFeeUsd,
+            pnlUsd: +(clampedPnl - estimatedFeeUsd).toFixed(2),
+            rMultiple,
+            lateEntry: false,
+            earlyProfitClose,
+            stopRespected,
+            notes: clampedPnl >= 0 ? 'Auto-synced from Stork Demo Position' : 'Auto-synced closed demo trade',
+        };
+
         return {
             positions: state.positions.filter(p => p.id !== id),
+            journalTrades: [journalEntry, ...(state.journalTrades || [])].slice(0, 200),
             userStats: {
                 ...state.userStats,
                 demoBalance: state.userStats.demoBalance + finalReturn,
@@ -116,6 +156,17 @@ export const createTradeSlice: StateCreator<StoreState, [], [], TradeSlice> = (s
             }
         };
     }),
+
+    journalTrades: [],
+    addJournalTrade: (trade) => set(state => ({
+        journalTrades: [
+            { ...trade, id: `jrn_manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` },
+            ...(state.journalTrades || [])
+        ].slice(0, 200)
+    })),
+    deleteJournalTrade: (id) => set(state => ({
+        journalTrades: (state.journalTrades || []).filter(t => t.id !== id)
+    })),
 
     wallet: { isConnected: false, address: null, totalValueUsd: 0, isSyncing: false, txHistory: [] },
 

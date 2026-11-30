@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PlusIcon, ActivityIcon, ShieldIcon, PieChartIcon, ChevronRightIcon, RadarIcon } from '../icons';
-import { Asset } from '../../types';
+import { Asset, type Language } from '../../types';
 import AddAssetModal from '../AddAssetModal';
 import { useStore } from '../../store';
 import NumberTicker from '../NumberTicker';
@@ -18,6 +18,7 @@ import { HelpIndicator } from '../HelpIndicator';
 import { getTonConnectUI } from '../../services/tonConnectService';
 import { safeOpenTelegramLink } from '../../utils/telegram';
 import { useIsConnectionRestored, useTonAddress, useTonWallet } from '@tonconnect/ui-react';
+import TradingJournalPanel from '../TradingJournalPanel';
 
 // OPTIMIZATION: Memoized component to prevent re-renders on parent state changes
 const AssetEntry = React.memo(({ asset, totalPortfolioValue, t }: { asset: Asset, totalPortfolioValue: number, t: (key: string) => string }) => {
@@ -60,10 +61,12 @@ const AssetEntry = React.memo(({ asset, totalPortfolioValue, t }: { asset: Asset
 
 const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const { assets, positions = [], userStats, updateAssetPrice, wallet, addAsset, syncChainAssets, disconnectWallet, closePosition, settings, showToast } = useStore();
-    const t = (key: string) => getTranslation(settings.language, key);
-    const [balanceType, setBalanceType] = useState<'NEURAL' | 'MAINNET'>('NEURAL');
+    const lang: Language = (settings.language as string) === 'ua' ? 'uk' : (settings.language || 'uk');
+    const t = (key: string) => getTranslation(lang, key);
+    const [balanceType, setBalanceType] = useState<'NEURAL' | 'MAINNET' | 'JOURNAL'>('NEURAL');
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const journalTabLabel = lang === 'uk' ? 'ЖУРНАЛ' : lang === 'pl' ? 'DZIENNIK' : lang === 'ru' ? 'ЖУРНАЛ' : 'JOURNAL';
 
     const shortenTonAddress = (addr: string | null) => {
         if (!addr) return '';
@@ -175,11 +178,42 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             <div className="flex-1 overflow-y-auto custom-scrollbar px-4 relative z-10 pt-6 pb-32">
                 <UpgradeBanner />
                 
-                <div className="flex p-1 bg-black/40 rounded-xl border border-white/5 mb-6 shadow-inner mx-2">
-                    <button onClick={() => setBalanceType('NEURAL')} className={`flex-1 py-2 rounded-lg text-[9px] font-black font-orbitron transition-all uppercase tracking-widest ${balanceType === 'NEURAL' ? 'bg-brand-cyan text-black shadow-lg' : 'text-slate-500'}`}>{t('portfolio.neural_demo')}</button>
-                    <button onClick={() => setBalanceType('MAINNET')} className={`flex-1 py-2 rounded-lg text-[9px] font-black font-orbitron transition-all uppercase tracking-widest ${balanceType === 'MAINNET' ? 'bg-brand-green text-black shadow-lg' : 'text-slate-500'}`}>{t('portfolio.mainnet_ton')}</button>
+                <div className="flex p-1 bg-black/40 rounded-xl border border-white/5 mb-6 shadow-inner mx-2" role="tablist">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={balanceType === 'NEURAL'}
+                        onClick={() => { triggerHaptic('selection'); setBalanceType('NEURAL'); }}
+                        className={`flex-1 py-2.5 min-h-[40px] rounded-lg text-[9px] font-black font-orbitron transition-all uppercase tracking-wider ${balanceType === 'NEURAL' ? 'bg-brand-cyan text-black shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                    >
+                        {t('portfolio.neural_demo')}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={balanceType === 'MAINNET'}
+                        onClick={() => { triggerHaptic('selection'); setBalanceType('MAINNET'); }}
+                        className={`flex-1 py-2.5 min-h-[40px] rounded-lg text-[9px] font-black font-orbitron transition-all uppercase tracking-wider ${balanceType === 'MAINNET' ? 'bg-brand-green text-black shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                    >
+                        {t('portfolio.mainnet_ton')}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={balanceType === 'JOURNAL'}
+                        onClick={() => { triggerHaptic('selection'); setBalanceType('JOURNAL'); }}
+                        className={`flex-1 py-2.5 min-h-[40px] rounded-lg text-[9px] font-black font-orbitron transition-all uppercase tracking-wider ${balanceType === 'JOURNAL' ? 'bg-brand-purple text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                    >
+                        {journalTabLabel}
+                    </button>
                 </div>
 
+                {balanceType === 'JOURNAL' ? (
+                    <div className="px-2">
+                        <TradingJournalPanel language={lang} />
+                    </div>
+                ) : (
+                <>
                 <div className="relative mb-8 text-center bg-gradient-to-b from-brand-card/60 to-black/60 border border-white/10 rounded-[2rem] p-8 shadow-2xl overflow-hidden group mx-2">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-brand-cyan/5 blur-3xl rounded-full pointer-events-none"></div>
                     
@@ -453,6 +487,8 @@ const PortfolioScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                         )}
                     </div>
                 </div>
+                </>
+                )}
             </div>
 
             {isAddModalOpen && <AddAssetModal onClose={() => setIsAddModalOpen(false)} onAdd={(t, n, a) => addAsset({ name: n, ticker: t, icon: t.toLowerCase(), amount: a, value: 0, change: 0 })} />}

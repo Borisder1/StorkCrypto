@@ -61,11 +61,17 @@ export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen
     const resolvedAvatar = !avatarErr ? resolveTelegramAvatarUrl(userStats?.avatarUrl, userStats?.username) : null;
     const tgIdentity = resolveTelegramDisplayName(userStats || {}, t('nav.profile'));
 
+    const langCode = (settings?.language as string) === 'ua' ? 'uk' : (settings?.language || 'uk');
+    const isUk = langCode === 'uk';
+    const isRu = langCode === 'ru';
+    const isPl = langCode === 'pl';
+
     const categories = [
         {
             title: t('hub.cat_ai'),
             items: [
-                { name: t('hub.tool_signals'), icon: <ActivityIcon className="text-brand-cyan" />, desc: t('hub.signals_desc'), action: () => handleAction(() => navigateTo('signals')) },
+                { name: t('hub.tool_signals'), icon: <ActivityIcon className="text-brand-cyan" />, desc: isUk ? 'TP1-TP3 · Реєстр R · Скрінер SMC · Candle Replay' : isRu ? 'TP1-TP3 · Реестр R · Скринер SMC · Candle Replay' : isPl ? 'TP1-TP3 · Rejestr R · Screener SMC · Replay' : 'TP1-TP3 · Honest Ledger · SMC Screener · Replay', action: () => handleAction(() => navigateTo('signals')) },
+                { name: isUk ? 'Журнал Дисципліни' : isRu ? 'Журнал Дисциплины' : isPl ? 'Dziennik Dyscypliny' : 'Trading Discipline Journal', icon: <PieChartIcon className="text-emerald-400" />, desc: isUk ? 'Календар PnL · Equity Curve · Аналіз помилок' : isRu ? 'Календарь PnL · Equity Curve · Анализ ошибок' : isPl ? 'Kalendarz PnL · Krzywa kapitału · Błędy' : 'PnL Calendar · Equity Curve · Mistake Diagnostics', action: () => handleAction(() => navigateTo('portfolio')) },
                 { name: t('hub.tool_whale'), icon: <RadarIcon className="text-purple-400" />, desc: t('hub.whale_radar_desc'), action: () => handleAction(() => setShowWhaleRadar(true)) },
                 { name: t('hub.tool_heatmap'), icon: <ZapIcon className="text-amber-400" />, desc: t('hub.heatmap_desc'), action: () => handleAction(() => setShowLiquidationHeatmap(true)) },
                 { name: t('hub.tool_sentiment'), icon: <SparklesIcon className="text-pink-400" />, desc: t('hub.sentiment_desc'), action: () => handleAction(() => setShowSentimentPulse(true)) },
@@ -87,7 +93,7 @@ export const CategorizedHubModal: React.FC<CategorizedHubModalProps> = ({ isOpen
             items: [
                 { name: t('nav.media'), icon: <BookIcon className="text-brand-purple" />, desc: t('hub.academy_desc'), action: () => handleAction(() => openAcademy('ALL')) },
                 { name: t('nav.news'), icon: <NewspaperIcon className="text-blue-400" />, desc: t('hub.news_desc'), action: () => handleAction(() => navigateTo('news')) },
-                { name: t('hub.tool_calendar'), icon: <ZapIcon className="text-amber-400" />, desc: t('hub.calendar_desc'), action: () => handleAction(() => setShowCalendar(true)) },
+                { name: t('hub.tool_calendar'), icon: <ZapIcon className="text-amber-400" />, desc: 'US CPI · FOMC · NFP · Core PCE · XAU · DXY · S&P 500', action: () => handleAction(() => setShowCalendar(true)) },
             ]
         },
         {

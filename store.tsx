@@ -39,6 +39,7 @@ export const useStore = create<StoreState>()(
                     } : undefined,
                     assets: state.assets,
                     positions: state.positions,
+                    journalTrades: state.journalTrades,
                     customWatchlist: (state as any).customWatchlist,
                     bookmarks: (state as any).bookmarks,
                     tradeHistory: (state as any).tradeHistory,

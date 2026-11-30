@@ -151,6 +151,113 @@ export interface ShadowTrade {
     aiComment: string;
 }
 
+export type MarketCategory = 'CRYPTO' | 'METALS_FX' | 'INDICES';
+export type TimeframeKey = '5m' | '15m' | '1h' | '4h' | '1d';
+export type TrendDirection = 'UP' | 'DOWN' | 'FLAT';
+
+export interface MicroLiquidityContext {
+    fundingRate: number;
+    openInterestUsd: number;
+    openInterestDeltaPct: number;
+    longLiqPct: number;
+    shortLiqPct: number;
+    whaleBias: 'LONG_CLUSTER' | 'SHORT_CLUSTER' | 'BALANCED';
+    provider: string;
+    fetchedAt: number;
+    isLive: boolean;
+}
+
+export interface EnhancedSignalRecord extends TradingSignal {
+    signal_id: string;
+    marketCategory: MarketCategory;
+    algorithm_version: string;
+    bar_close_at: string;
+    visible_at: string;
+    invalidation: number;
+    tp1: number;
+    tp2: number;
+    tp3: number;
+    expectedR: number;
+    outcomeR: number;
+    feesSlippageR: number;
+    status: 'ACTIVE' | 'TP1' | 'TP2' | 'TP3' | 'STOPPED';
+    visibility: 'VISIBLE' | 'LOCKED';
+    mtfMatrix: Record<TimeframeKey, TrendDirection>;
+    factors: {
+        trendState: string;
+        volatilityRegime: 'LOW' | 'NORMAL' | 'HIGH';
+        liquidityNote: string;
+    };
+    micro: MicroLiquidityContext;
+}
+
+export interface MacroEconomicEvent {
+    id: string;
+    code: 'CPI' | 'PPI' | 'PCE' | 'NFP' | 'FOMC' | 'JOBLESS';
+    title: Record<Language, string>;
+    releaseUtcIso: string;
+    impact: 'HIGH' | 'MEDIUM';
+    previous: string;
+    forecast: string;
+    actual: string | null;
+    revisionFlag?: boolean;
+    affectedAssets: ('BTC' | 'XAU' | 'DXY' | 'SPX')[];
+    provider: string;
+    impactSummary: Record<Language, string>;
+}
+
+export type ScreenerSetupKey =
+    | 'FVG_ENTRY'
+    | 'IFVG'
+    | 'LIQUIDITY_SWEEP'
+    | 'BOS_CHOCH'
+    | 'ORDER_BLOCK'
+    | 'EQUAL_HL'
+    | 'KEY_LEVEL'
+    | 'RSI_DIVERGENCE'
+    | 'EMA_CROSS'
+    | 'VOLUME_SPIKE'
+    | 'VOLATILITY_SQUEEZE'
+    | 'RSI_EXTREME';
+
+export interface MarketSituationSetup {
+    id: string;
+    group: 'SMART_MONEY' | 'TECHNICAL';
+    patternKey: ScreenerSetupKey;
+    symbol: string;
+    name: string;
+    marketCategory: MarketCategory;
+    timeframe: TimeframeKey;
+    bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+    price: number;
+    zoneLabel: string;
+    detectedAt: string;
+    strength: number;
+}
+
+export interface JournalTradeRecord {
+    id: string;
+    source: 'DEMO_SYNC' | 'MANUAL';
+    symbol: string;
+    side: 'LONG' | 'SHORT';
+    timeframe: TimeframeKey;
+    strategyGroup: 'STORK_SIGNAL' | 'MAIN_STRATEGY' | 'OTHER';
+    signalTime?: string;
+    fillTime: string;
+    closedAt: string;
+    entryPrice: number;
+    exitPrice: number;
+    stopLoss?: number;
+    sizeUsd: number;
+    feesUsd: number;
+    pnlUsd: number;
+    rMultiple: number;
+    lateEntry: boolean;
+    earlyProfitClose: boolean;
+    stopRespected: boolean;
+    notes?: string;
+}
+
 export interface WhaleTransaction {
     id: string;
     asset: string;
@@ -526,6 +633,9 @@ export interface TradeSlice {
     positions: Position[];
     openPosition: (ticker: string, side: 'LONG' | 'SHORT', margin: number, leverage: number, price: number, tp?: number, sl?: number) => void;
     closePosition: (id: string, currentPrice: number) => void;
+    journalTrades: JournalTradeRecord[];
+    addJournalTrade: (trade: Omit<JournalTradeRecord, 'id'>) => void;
+    deleteJournalTrade: (id: string) => void;
     wallet: { isConnected: boolean; address: string | null; totalValueUsd: number; isSyncing: boolean; walletType?: string; chain?: string; balance?: string; txHistory: Transaction[] };
     connectWallet: (address: string, walletType: string, chain: string) => void;
     disconnectWallet: () => void;

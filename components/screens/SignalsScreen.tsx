@@ -1,18 +1,149 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { type AgentAnalysis, type TradingSignal, Asset, DataMeta } from '../../types';
+import { motion } from 'motion/react';
+import {
+    type AgentAnalysis,
+    type TradingSignal,
+    type EnhancedSignalRecord,
+    type Language,
+    type MarketCategory,
+    type TimeframeKey,
+    Asset,
+    DataMeta,
+} from '../../types';
 import { generateTradingSignals } from '../../services/geminiService';
 import { scanMarket, MASTER_ASSET_LIST, getCryptoPrices, getInitialPrices, formatCryptoPrice } from '../../services/priceService';
-import { ActivityIcon, RadarIcon, ShieldIcon, BotIcon, ChevronRightIcon, TrendingUpIcon, SearchIcon, ZapIcon, InfoIcon } from '../icons';
+import {
+    buildEnhancedSignals,
+    buildScreenerSetups,
+    computeLedgerStats,
+    fetchMacroProxyQuotes,
+    type MacroProxyQuote,
+} from '../../services/terminalIntelligenceService';
+import { RadarIcon, SearchIcon, InfoIcon, ChevronRightIcon } from '../icons';
 import { useStore } from '../../store';
 import AssetDetailModal from '../AssetDetailModal';
+import SignalDetailSheet from '../SignalDetailSheet';
+import SituationScreenerPanel from '../SituationScreenerPanel';
+import CandleReplayPanel from '../CandleReplayPanel';
 import { triggerHaptic } from '../../utils/haptics';
 import { TacticalBackground } from '../TacticalBackground';
 import { getTranslation } from '../../utils/translations';
-import UpgradeBanner from '../UpgradeBanner';
 import InfoModal from '../InfoModal';
 import { HelpIndicator } from '../HelpIndicator';
+
+const SIG_UI: Record<Language, Record<string, string>> = {
+    uk: {
+        tabSignals: 'Сигнали',
+        tabMarket: 'Ринок',
+        tabScreener: 'Скрінер',
+        tabReplay: 'Replay',
+        ledgerTitle: 'Чесний реєстр сигналів (All vs Visible)',
+        allVisibleLocked: 'Усього / Відкрито / Закрито PRO',
+        feesToggle: 'Комісії + прослизання (-0.12R)',
+        totalR: 'Сумарний R',
+        visibleR: 'Видимі R',
+        profitFactor: 'Profit Factor',
+        allMarkets: 'Усі ринки',
+        crypto: 'Крипта',
+        metalsFx: 'Золото & DXY',
+        indices: 'S&P 500',
+        allTf: 'Усі TF',
+        onlyActive: 'Лише активні',
+        lockedHint: 'Сигнал зафіксовано в реєстрі без перемальовування — доступний у PRO',
+        unlockPro: 'Відкрити в PRO',
+        barClose: 'Закриття свічки',
+        openSheet: 'План · Ризик · AI',
+        replayBtn: 'Replay',
+        noSignals: 'За обраними фільтрами сигналів немає',
+        resetFilters: 'Скинути фільтри',
+    },
+    en: {
+        tabSignals: 'Signals',
+        tabMarket: 'Market',
+        tabScreener: 'Screener',
+        tabReplay: 'Replay',
+        ledgerTitle: 'Honest Signal Ledger (All vs Visible)',
+        allVisibleLocked: 'All / Visible / PRO Locked',
+        feesToggle: 'Fees & Slippage (-0.12R)',
+        totalR: 'Total R',
+        visibleR: 'Visible R',
+        profitFactor: 'Profit Factor',
+        allMarkets: 'All Markets',
+        crypto: 'Crypto',
+        metalsFx: 'Gold & DXY',
+        indices: 'S&P 500',
+        allTf: 'All TFs',
+        onlyActive: 'Active Only',
+        lockedHint: 'Non-repainting signal recorded in ledger — unlocked with PRO',
+        unlockPro: 'Unlock PRO',
+        barClose: 'Bar close',
+        openSheet: 'Plan · Risk · AI',
+        replayBtn: 'Replay',
+        noSignals: 'No signals match current filters',
+        resetFilters: 'Reset filters',
+    },
+    pl: {
+        tabSignals: 'Sygnały',
+        tabMarket: 'Rynek',
+        tabScreener: 'Screener',
+        tabReplay: 'Replay',
+        ledgerTitle: 'Uczciwy rejestr sygnałów (All vs Visible)',
+        allVisibleLocked: 'Wszystkie / Widoczne / PRO',
+        feesToggle: 'Prowizje + poślizg (-0.12R)',
+        totalR: 'Łączny R',
+        visibleR: 'Widoczne R',
+        profitFactor: 'Profit Factor',
+        allMarkets: 'Wszystkie',
+        crypto: 'Krypto',
+        metalsFx: 'Złoto i DXY',
+        indices: 'S&P 500',
+        allTf: 'Wszystkie TF',
+        onlyActive: 'Tylko aktywne',
+        lockedHint: 'Sygnał zapisany w rejestrze bez przemalowywania — dostępny w PRO',
+        unlockPro: 'Odblokuj PRO',
+        barClose: 'Zamknięcie świecy',
+        openSheet: 'Plan · Ryzyko · AI',
+        replayBtn: 'Replay',
+        noSignals: 'Brak sygnałów dla wybranych filtrów',
+        resetFilters: 'Resetuj filtry',
+    },
+    ru: {
+        tabSignals: 'Сигналы',
+        tabMarket: 'Рынок',
+        tabScreener: 'Скринер',
+        tabReplay: 'Replay',
+        ledgerTitle: 'Честный реестр сигналов (All vs Visible)',
+        allVisibleLocked: 'Всего / Открыто / Закрыто PRO',
+        feesToggle: 'Комиссии + проскальзывание (-0.12R)',
+        totalR: 'Суммарный R',
+        visibleR: 'Видимые R',
+        profitFactor: 'Profit Factor',
+        allMarkets: 'Все рынки',
+        crypto: 'Крипта',
+        metalsFx: 'Золото & DXY',
+        indices: 'S&P 500',
+        allTf: 'Все TF',
+        onlyActive: 'Только активные',
+        lockedHint: 'Сигнал зафиксирован в реестре без перерисовки — доступен в PRO',
+        unlockPro: 'Открыть в PRO',
+        barClose: 'Закрытие свечи',
+        openSheet: 'План · Риск · AI',
+        replayBtn: 'Replay',
+        noSignals: 'По выбранным фильтрам сигналов нет',
+        resetFilters: 'Сбросить фильтры',
+    },
+};
+
+const formatShortTime = (iso: string) => {
+    try {
+        return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch {
+        return '--:--';
+    }
+};
+
+const MTF_KEYS: TimeframeKey[] = ['5m', '15m', '1h', '4h', '1d'];
 
 // --- VISUAL COMPONENTS ---
 
@@ -214,18 +345,26 @@ const HybridSignalCard = React.memo(({
 });
 
 export const SignalsScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
-    const { settings, userStats, setSubscriptionOpen, marketRegime, updateQuestProgress, openPosition, showToast } = useStore();
-    const t = (key: string) => getTranslation(settings.language, key);
+    const { settings, userStats, setSubscriptionOpen, marketRegime, updateQuestProgress, hasProAccess } = useStore();
+    const lang: Language = (settings.language as string) === 'ua' ? 'uk' : (settings.language || 'uk');
+    const t = (key: string) => getTranslation(lang, key);
+    const ui = SIG_UI[lang] || SIG_UI.en;
     
     const [analysis, setAnalysis] = useState<AgentAnalysis | null>(null);
     const [loading, setLoading] = useState(true);
     const [isSniperMode, setIsSniperMode] = useState(false);
-    const [riskPercent, setRiskPercent] = useState<number>(2);
     
     // Search and Filter State (P1-1 Requirement)
     const [searchTerm, setSearchTerm] = useState('');
     const [activeFilter, setActiveFilter] = useState<'ALL' | 'SCALP' | 'SWING' | 'FAVORITES' | 'L1' | 'MEME' | 'AI' | 'DEFI'>('ALL');
-    const [viewMode, setViewMode] = useState<'TERMINAL' | 'SIGNALS'>('TERMINAL');
+    const [viewMode, setViewMode] = useState<'SIGNALS' | 'TERMINAL' | 'SCREENER' | 'REPLAY'>('SIGNALS');
+    const [marketCatFilter, setMarketCatFilter] = useState<'ALL' | MarketCategory>('ALL');
+    const [tfFilter, setTfFilter] = useState<'ALL' | TimeframeKey>('ALL');
+    const [onlyActiveSignals, setOnlyActiveSignals] = useState(false);
+    const [includeFeesToggle, setIncludeFeesToggle] = useState(true);
+    const [replaySymbol, setReplaySymbol] = useState<string>('BTC');
+    const [macroProxies, setMacroProxies] = useState<MacroProxyQuote[]>([]);
+    const [selectedEnhancedSignal, setSelectedEnhancedSignal] = useState<EnhancedSignalRecord | null>(null);
     const [prices, setPrices] = useState(getInitialPrices);
     const [dataMeta, setDataMeta] = useState<DataMeta>({
         status: 'LIVE',
@@ -234,6 +373,14 @@ export const SignalsScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) =
         ageSeconds: 0,
         refreshIntervalSeconds: 20
     });
+
+    useEffect(() => {
+        let mounted = true;
+        fetchMacroProxyQuotes().then(quotes => {
+            if (mounted) setMacroProxies(quotes);
+        }).catch(() => {});
+        return () => { mounted = false; };
+    }, []);
 
     // Favorites persistence
     const [favorites, setFavorites] = useState<Set<string>>(() => {
@@ -374,6 +521,48 @@ export const SignalsScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) =
         });
     }, [searchTerm, activeFilter, prices, favorites]);
 
+    const isProUser = hasProAccess();
+
+    const enhancedSignals = useMemo(
+        () => buildEnhancedSignals(analysis?.signals || [], prices, macroProxies, isProUser),
+        [analysis?.signals, prices, macroProxies, isProUser]
+    );
+
+    const ledgerStats = useMemo(
+        () => computeLedgerStats(enhancedSignals, includeFeesToggle),
+        [enhancedSignals, includeFeesToggle]
+    );
+
+    const filteredEnhancedSignals = useMemo(() => {
+        const query = searchTerm.trim().toLowerCase();
+        return enhancedSignals.filter(sig => {
+            if (query && !sig.asset.toLowerCase().includes(query) && !sig.strategy_type.toLowerCase().includes(query)) {
+                return false;
+            }
+            if (marketCatFilter !== 'ALL' && sig.marketCategory !== marketCatFilter) return false;
+            if (tfFilter !== 'ALL' && sig.timeframe.toLowerCase() !== tfFilter) return false;
+            if (onlyActiveSignals && sig.status !== 'ACTIVE') return false;
+            return true;
+        });
+    }, [enhancedSignals, searchTerm, marketCatFilter, tfFilter, onlyActiveSignals]);
+
+    const screenerSetups = useMemo(
+        () => buildScreenerSetups(prices, macroProxies),
+        [prices, macroProxies]
+    );
+
+    const symbolPriceMap = useMemo(() => {
+        const map: Record<string, number> = {};
+        MASTER_ASSET_LIST.forEach(item => {
+            const p = prices[item.id]?.usd;
+            if (p && p > 0) map[item.ticker] = p;
+        });
+        macroProxies.forEach(m => {
+            map[m.symbol] = m.price;
+        });
+        return map;
+    }, [prices, macroProxies]);
+
     return (
         <motion.div 
             initial={{ opacity: 0, y: '100%' }}
@@ -430,63 +619,80 @@ export const SignalsScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) =
             <div className="px-6 relative z-elevated flex-1 overflow-y-auto custom-scrollbar pb-32">
                 <RadarHUD score={analysis?.market_sentiment_score || 74} phase={marketRegime !== 'UNKNOWN' ? marketRegime : (analysis?.market_phase || t('signals.scanning_short'))} loading={loading} t={t} />
 
-                {/* View Switcher: Terminal Catalog (>=20) vs AI Signals */}
-                <div className="flex gap-2 p-1 bg-black/40 border border-white/10 rounded-2xl mb-4" role="tablist" aria-label={t('signals.terminal')}>
-                    <button
-                        role="tab"
-                        aria-selected={viewMode === 'TERMINAL'}
-                        onClick={() => { triggerHaptic('selection'); setViewMode('TERMINAL'); }}
-                        className={`flex-1 py-2.5 rounded-xl text-[10px] font-orbitron font-black uppercase tracking-wider transition-all ${viewMode === 'TERMINAL' ? 'bg-brand-cyan text-black shadow-lg shadow-brand-cyan/20' : 'text-slate-400 hover:text-white'}`}
-                    >
-                        ⚡ {t('signals.all_assets')} ({filteredAssets.length})
-                    </button>
-                    <button
-                        role="tab"
-                        aria-selected={viewMode === 'SIGNALS'}
-                        onClick={() => { triggerHaptic('selection'); setViewMode('SIGNALS'); }}
-                        className={`flex-1 py-2.5 rounded-xl text-[10px] font-orbitron font-black uppercase tracking-wider transition-all ${viewMode === 'SIGNALS' ? 'bg-brand-purple text-white shadow-lg shadow-brand-purple/20' : 'text-slate-400 hover:text-white'}`}
-                    >
-                        🎯 {t('signals.ai_scenarios')} ({analysis?.signals?.length || 0})
-                    </button>
+                {/* Mobile-First 4-Tab View Switcher: Signals & Ledger | Market 20+ | Screener | Replay */}
+                <div className="grid grid-cols-4 gap-1 p-1 bg-black/40 border border-white/10 rounded-2xl mb-4" role="tablist" aria-label={t('signals.terminal')}>
+                    {([
+                        { id: 'SIGNALS', label: ui.tabSignals, badge: enhancedSignals.length },
+                        { id: 'TERMINAL', label: ui.tabMarket, badge: filteredAssets.length },
+                        { id: 'SCREENER', label: ui.tabScreener, badge: screenerSetups.length },
+                        { id: 'REPLAY', label: ui.tabReplay, badge: null },
+                    ] as const).map(tab => {
+                        const active = viewMode === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                onClick={() => { triggerHaptic('selection'); setViewMode(tab.id); }}
+                                className={`min-h-[44px] px-1.5 py-2 rounded-xl text-[10px] font-orbitron font-black uppercase tracking-wide transition-all flex flex-col items-center justify-center leading-tight ${
+                                    active
+                                        ? 'bg-brand-cyan text-black shadow-lg shadow-brand-cyan/20'
+                                        : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                <span>{tab.label}</span>
+                                {tab.badge !== null && (
+                                    <span className={`text-[9px] font-mono mt-0.5 tabular-nums ${active ? 'text-black/75' : 'text-slate-500'}`}>
+                                        {tab.badge}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
 
-                {/* Search Bar (P1-1 Requirement: search TON, search DOGE) */}
-                <div className="relative mb-4">
-                    <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                        type="text"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder={t('signals.search_placeholder')}
-                        aria-label={t('signals.search_placeholder')}
-                        className="w-full pl-11 pr-10 py-3 bg-black/50 border border-white/10 rounded-2xl text-xs font-mono text-white placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan transition-all"
-                    />
-                    {searchTerm && (
-                        <button 
-                            onClick={() => setSearchTerm('')} 
-                            aria-label={t('common.close')}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/10 text-slate-400 flex items-center justify-center hover:text-white text-xs"
-                        >
-                            ✕
-                        </button>
-                    )}
-                </div>
-
-                {/* Filter Chips (SCALP, SWING, FAVORITES, CATEGORIES) */}
-                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-4 mb-2" role="group" aria-label={t('signals.terminal')}>
-                    {(['ALL', 'SCALP', 'SWING', 'FAVORITES', 'L1', 'MEME', 'AI', 'DEFI'] as const).map(f => (
-                        <FilterChip 
-                            key={f} 
-                            label={f === 'FAVORITES' ? `⭐ ${t('signals.favorites')}` : f} 
-                            active={activeFilter === f} 
-                            onClick={() => {
-                                triggerHaptic('light');
-                                setActiveFilter(f);
-                            }} 
-                            color={f === 'FAVORITES' ? 'purple' : f === 'SCALP' ? 'red' : 'cyan'} 
+                {/* Search Bar for Signals & Market Catalog */}
+                {(viewMode === 'TERMINAL' || viewMode === 'SIGNALS') && (
+                    <div className="relative mb-3">
+                        <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <input
+                            type="text"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder={t('signals.search_placeholder')}
+                            aria-label={t('signals.search_placeholder')}
+                            className="w-full pl-11 pr-10 py-3 bg-black/50 border border-white/10 rounded-2xl text-xs font-mono text-white placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan transition-all"
                         />
-                    ))}
-                </div>
+                        {searchTerm && (
+                            <button 
+                                onClick={() => setSearchTerm('')} 
+                                aria-label={t('common.close')}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 text-slate-400 flex items-center justify-center hover:text-white text-xs"
+                            >
+                                ✕
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {/* Filter Chips (only in Market Catalog tab) */}
+                {viewMode === 'TERMINAL' && (
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar pb-4 mb-2" role="group" aria-label={t('signals.terminal')}>
+                        {(['ALL', 'SCALP', 'SWING', 'FAVORITES', 'L1', 'MEME', 'AI', 'DEFI'] as const).map(f => (
+                            <FilterChip 
+                                key={f} 
+                                label={f === 'FAVORITES' ? `⭐ ${t('signals.favorites')}` : f} 
+                                active={activeFilter === f} 
+                                onClick={() => {
+                                    triggerHaptic('light');
+                                    setActiveFilter(f);
+                                }} 
+                                color={f === 'FAVORITES' ? 'purple' : f === 'SCALP' ? 'red' : 'cyan'} 
+                            />
+                        ))}
+                    </div>
+                )}
 
                 {/* Content: Terminal Asset Catalog */}
                 {viewMode === 'TERMINAL' && (
@@ -580,105 +786,326 @@ export const SignalsScreen: React.FC<{ onClose?: () => void }> = ({ onClose }) =
                     </div>
                 )}
 
-                {/* Content: AI Tactical Signals + Position Risk Calculator */}
+                {/* Content: Transparent TP1-TP3 Signals & Honest Ledger */}
                 {viewMode === 'SIGNALS' && (
                     <div className="space-y-4">
-                        {/* Inline Risk Management Controls */}
-                        <div className="p-4 rounded-2xl bg-brand-card/70 border border-brand-cyan/25 flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <p className="text-[10px] font-orbitron font-black text-brand-cyan uppercase tracking-wider">{t('signals.risk_calc_title')}</p>
-                                <p className="text-[10px] font-mono text-slate-400 tabular-nums">
-                                    {t('signals.risk_pct')}: ${((userStats?.demoBalance || 10000) * (riskPercent / 100)).toFixed(0)} ({riskPercent}%)
-                                </p>
+                        {/* Honest Signal Ledger Card (All vs Visible + Fees/Slippage Toggle) */}
+                        <div className="p-4 rounded-2xl bg-[#07101f]/90 border border-brand-cyan/25 space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <p className="text-[10px] font-orbitron font-black text-brand-cyan uppercase tracking-wider">
+                                        {ui.ledgerTitle}
+                                    </p>
+                                    <p className="text-[10px] font-mono text-slate-400 mt-0.5 tabular-nums">
+                                        {ui.allVisibleLocked}: <strong className="text-white">{ledgerStats.totalSignals}</strong> / <strong className="text-emerald-400">{ledgerStats.visibleCount}</strong> / <strong className="text-amber-300">{ledgerStats.lockedCount}</strong>
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={includeFeesToggle}
+                                    onClick={() => { triggerHaptic('selection'); setIncludeFeesToggle(v => !v); }}
+                                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-mono font-bold border transition-all min-h-[36px] shrink-0 ${
+                                        includeFeesToggle
+                                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                            : 'bg-white/5 text-slate-400 border-white/10'
+                                    }`}
+                                >
+                                    {includeFeesToggle ? '✓ ' : ''}{ui.feesToggle}
+                                </button>
                             </div>
-                            <div className="flex gap-1.5" role="group" aria-label={t('signals.risk_pct')}>
-                                {[1, 2, 5].map(pct => (
+
+                            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center font-mono tabular-nums">
+                                <div className="bg-black/40 rounded-xl p-2 border border-white/5">
+                                    <span className="text-[8px] text-slate-500 block uppercase">TP1 Hit</span>
+                                    <span className="text-xs font-black text-emerald-400">{ledgerStats.tp1Rate}%</span>
+                                </div>
+                                <div className="bg-black/40 rounded-xl p-2 border border-white/5">
+                                    <span className="text-[8px] text-slate-500 block uppercase">TP2 Hit</span>
+                                    <span className="text-xs font-black text-brand-cyan">{ledgerStats.tp2Rate}%</span>
+                                </div>
+                                <div className="bg-black/40 rounded-xl p-2 border border-white/5">
+                                    <span className="text-[8px] text-slate-500 block uppercase">TP3 Hit</span>
+                                    <span className="text-xs font-black text-purple-300">{ledgerStats.tp3Rate}%</span>
+                                </div>
+                                <div className="bg-black/40 rounded-xl p-2 border border-white/5">
+                                    <span className="text-[8px] text-slate-500 block uppercase">{ui.totalR}</span>
+                                    <span className={`text-xs font-black ${ledgerStats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        {ledgerStats.totalR >= 0 ? '+' : ''}{ledgerStats.totalR}R
+                                    </span>
+                                </div>
+                                <div className="bg-black/40 rounded-xl p-2 border border-white/5">
+                                    <span className="text-[8px] text-slate-500 block uppercase">{ui.visibleR}</span>
+                                    <span className={`text-xs font-black ${ledgerStats.visibleTotalR >= 0 ? 'text-white' : 'text-rose-400'}`}>
+                                        {ledgerStats.visibleTotalR >= 0 ? '+' : ''}{ledgerStats.visibleTotalR}R
+                                    </span>
+                                </div>
+                                <div className="bg-black/40 rounded-xl p-2 border border-white/5">
+                                    <span className="text-[8px] text-slate-500 block uppercase">{ui.profitFactor}</span>
+                                    <span className="text-xs font-black text-brand-cyan">{ledgerStats.profitFactor}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Market Category + Timeframe + Active Filters */}
+                        <div className="space-y-2">
+                            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                                {([
+                                    { id: 'ALL', label: ui.allMarkets },
+                                    { id: 'CRYPTO', label: ui.crypto },
+                                    { id: 'METALS_FX', label: ui.metalsFx },
+                                    { id: 'INDICES', label: ui.indices },
+                                ] as const).map(cat => (
                                     <button
-                                        key={pct}
+                                        key={cat.id}
                                         type="button"
-                                        aria-pressed={riskPercent === pct}
-                                        onClick={() => { triggerHaptic('selection'); setRiskPercent(pct); }}
-                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all min-h-[34px] ${riskPercent === pct ? 'bg-brand-cyan text-black' : 'bg-white/5 text-slate-400 border border-white/10 hover:text-white'}`}
+                                        aria-pressed={marketCatFilter === cat.id}
+                                        onClick={() => { triggerHaptic('light'); setMarketCatFilter(cat.id); }}
+                                        className={`px-3 py-2 rounded-xl text-[10px] font-mono font-bold border transition-all whitespace-nowrap min-h-[38px] ${
+                                            marketCatFilter === cat.id
+                                                ? 'bg-brand-cyan text-black border-brand-cyan'
+                                                : 'bg-black/40 text-slate-400 border-white/10 hover:text-white'
+                                        }`}
                                     >
-                                        {pct}%
+                                        {cat.label}
                                     </button>
                                 ))}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                {(['ALL', '5m', '15m', '1h', '4h', '1d'] as const).map(tf => (
+                                    <button
+                                        key={tf}
+                                        type="button"
+                                        aria-pressed={tfFilter === tf}
+                                        onClick={() => { triggerHaptic('light'); setTfFilter(tf); }}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-mono font-bold border transition-all min-h-[34px] shrink-0 ${
+                                            tfFilter === tf
+                                                ? 'bg-brand-purple text-white border-brand-purple'
+                                                : 'bg-white/5 text-slate-400 border-white/10 hover:text-white'
+                                        }`}
+                                    >
+                                        {tf === 'ALL' ? ui.allTf : tf}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    aria-pressed={onlyActiveSignals}
+                                    onClick={() => { triggerHaptic('selection'); setOnlyActiveSignals(v => !v); }}
+                                    className={`ml-auto px-2.5 py-1.5 rounded-lg text-[10px] font-mono font-bold border transition-all min-h-[34px] shrink-0 ${
+                                        onlyActiveSignals
+                                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                            : 'bg-white/5 text-slate-400 border-white/10 hover:text-white'
+                                    }`}
+                                >
+                                    {ui.onlyActive}
+                                </button>
                             </div>
                         </div>
 
                         {loading && !analysis ? (
-                            Array.from({length: 3}).map((_, i) => <div key={i} className="h-44 w-full bg-brand-card/40 border border-white/5 rounded-[2rem] animate-pulse mb-4"></div>)
+                            Array.from({length: 3}).map((_, i) => <div key={i} className="h-44 w-full bg-brand-card/40 border border-white/5 rounded-3xl animate-pulse"></div>)
+                        ) : filteredEnhancedSignals.length === 0 ? (
+                            <div className="py-10 px-4 text-center bg-black/30 border border-white/10 rounded-3xl space-y-3">
+                                <p className="text-xs font-mono text-slate-400">{ui.noSignals}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMarketCatFilter('ALL');
+                                        setTfFilter('ALL');
+                                        setOnlyActiveSignals(false);
+                                        setSearchTerm('');
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-brand-cyan text-black font-orbitron font-black text-[10px] uppercase min-h-[40px]"
+                                >
+                                    {ui.resetFilters}
+                                </button>
+                            </div>
                         ) : (
-                            (analysis?.signals || []).map((signal, idx) => {
-                                const riskUsd = (userStats?.demoBalance || 10000) * (riskPercent / 100);
-                                const entryNum = Number(signal.entryPrice) || 1;
-                                const slNum = Number(signal.stopLoss) || entryNum * 0.96;
-                                const stopPct = Math.max(0.01, Math.abs(entryNum - slNum) / entryNum);
-                                const suggestedMargin = Math.min(userStats?.demoBalance || 10000, Math.max(25, Math.round(riskUsd / stopPct / 5)));
+                            filteredEnhancedSignals.map((sig) => {
+                                const isLong = sig.signal_type === 'LONG';
+                                const isLocked = sig.visibility === 'LOCKED';
+                                const statusColor =
+                                    sig.status === 'ACTIVE'
+                                        ? 'text-brand-cyan'
+                                        : sig.status === 'STOPPED'
+                                        ? 'text-rose-400'
+                                        : 'text-emerald-400';
 
                                 return (
-                                    <div 
-                                        key={idx}
+                                    <div
+                                        key={sig.signal_id}
                                         role="button"
                                         tabIndex={0}
                                         onClick={() => {
                                             triggerHaptic('selection');
-                                            setSelectedSignalAsset({ name: signal.asset, ticker: signal.asset, icon: signal.asset.toLowerCase(), amount: 0, value: signal.entryPrice, change: 0 });
-                                            setSelectedSignal(signal);
+                                            if (isLocked) {
+                                                setSubscriptionOpen(true);
+                                            } else {
+                                                setSelectedEnhancedSignal(sig);
+                                            }
                                         }}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter' || e.key === ' ') {
                                                 e.preventDefault();
-                                                setSelectedSignalAsset({ name: signal.asset, ticker: signal.asset, icon: signal.asset.toLowerCase(), amount: 0, value: signal.entryPrice, change: 0 });
-                                                setSelectedSignal(signal);
+                                                if (isLocked) setSubscriptionOpen(true);
+                                                else setSelectedEnhancedSignal(sig);
                                             }
                                         }}
-                                        className="p-5 bg-black/60 border border-brand-purple/40 rounded-3xl relative overflow-hidden group hover:border-brand-purple active:scale-[0.99] transition-all cursor-pointer"
+                                        className={`p-4 rounded-3xl border transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan ${
+                                            isLocked
+                                                ? 'bg-[#070d19]/75 border-amber-500/30'
+                                                : isLong
+                                                ? 'bg-[#060f1d]/90 border-emerald-500/30 hover:border-emerald-400/60'
+                                                : 'bg-[#120812]/90 border-rose-500/30 hover:border-rose-400/60'
+                                        }`}
                                     >
-                                        <div className="flex justify-between items-start mb-3">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-xl bg-brand-purple/20 border border-brand-purple/30 flex items-center justify-center font-orbitron font-black text-xs text-brand-purple">
-                                                    {signal.asset}
+                                        {/* Top Row: Asset + Side + Metadata Separator */}
+                                        <div className="flex items-start justify-between gap-2 mb-3">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-orbitron font-black text-base text-white">{sig.asset}</span>
+                                                    <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-lg ${isLong ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`}>
+                                                        {sig.signal_type}
+                                                    </span>
+                                                    <span className={`text-[10px] font-mono font-bold ${statusColor}`}>
+                                                        {sig.status}
+                                                    </span>
                                                 </div>
-                                                <div>
-                                                    <h4 className="font-orbitron font-black text-sm text-white">{signal.asset} // {signal.signal_type}</h4>
-                                                    <p className="text-[10px] font-mono text-slate-400">{signal.strategy_type} · TF: {signal.timeframe}</p>
-                                                </div>
+                                                <p className="text-[10px] font-mono text-slate-400 mt-1 truncate">
+                                                    {sig.timeframe.toUpperCase()} · {sig.strategy_type} · {ui.barClose} {formatShortTime(sig.bar_close_at)} · {sig.algorithm_version}
+                                                </p>
                                             </div>
-                                            <span className={`px-2.5 py-1 rounded-full text-[9px] font-mono font-black ${signal.signal_type === 'LONG' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
-                                                CONF: {signal.confidence}%
-                                            </span>
+                                            <div className="text-right shrink-0 font-mono tabular-nums">
+                                                <span className="text-xs font-black text-white block">{sig.confidence}%</span>
+                                                <span className="text-[9px] text-slate-500">
+                                                    {sig.outcomeR !== 0 ? `${sig.outcomeR > 0 ? '+' : ''}${sig.outcomeR}R` : `R:R ${sig.expectedR}`}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <p className="text-xs text-slate-300 font-sans mb-3">{signal.technical_summary}</p>
-                                        <div className="flex justify-between text-[10px] font-mono text-slate-400 bg-white/5 p-2 rounded-xl border border-white/5 tabular-nums mb-3">
-                                            <span>{t('signals.entry_prefix')}: ${signal.entryPrice}</span>
-                                            <span className="text-brand-green">TP: ${signal.takeProfit}</span>
-                                            <span className="text-brand-danger">SL: ${signal.stopLoss}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/5">
-                                            <span className="text-[10px] font-mono text-slate-400 tabular-nums">
-                                                {t('signals.suggested_size')}: <strong className="text-white">${suggestedMargin}</strong>
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    triggerHaptic('heavy');
-                                                    openPosition(signal.asset, signal.signal_type, suggestedMargin, 1, entryNum);
-                                                    showToast(`${t('signals.trade_opened')}: ${signal.asset} (${signal.signal_type})`);
-                                                }}
-                                                className="px-3.5 py-2 rounded-xl bg-brand-cyan text-black font-orbitron font-black text-[10px] uppercase tracking-wider hover:bg-white transition-all active:scale-95 min-h-[36px]"
-                                            >
-                                                {t('signals.open_paper')}
-                                            </button>
-                                        </div>
+
+                                        {isLocked ? (
+                                            <div className="p-3 rounded-2xl bg-black/45 border border-amber-500/25 flex items-center justify-between gap-3">
+                                                <p className="text-[11px] font-mono text-amber-200/90 leading-snug">
+                                                    {ui.lockedHint}
+                                                </p>
+                                                <span className="px-3 py-2 rounded-xl bg-amber-400 text-black font-orbitron font-black text-[10px] uppercase shrink-0">
+                                                    {ui.unlockPro}
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                {/* Entry / SL / TP1 / TP2 / TP3 Grid */}
+                                                <div className="grid grid-cols-5 gap-1.5 bg-black/45 rounded-2xl p-2.5 border border-white/5 font-mono tabular-nums mb-3 text-center">
+                                                    <div>
+                                                        <span className="text-[8px] text-slate-500 block uppercase">Entry</span>
+                                                        <span className="text-[10px] font-bold text-white">{sig.entryPrice}</span>
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-[8px] text-rose-400/80 block uppercase">SL</span>
+                                                        <span className="text-[10px] font-bold text-rose-400">{sig.stopLoss}</span>
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-[8px] text-emerald-400/80 block uppercase">TP1</span>
+                                                        <span className="text-[10px] font-bold text-emerald-300">{sig.tp1}</span>
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-[8px] text-emerald-400 block uppercase">TP2</span>
+                                                        <span className="text-[10px] font-bold text-emerald-400">{sig.tp2}</span>
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-[8px] text-brand-cyan block uppercase">TP3</span>
+                                                        <span className="text-[10px] font-bold text-brand-cyan">{sig.tp3}</span>
+                                                    </div>
+                                                </div>
+
+                                                {/* 5-TF MTF Matrix + Actions */}
+                                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5">
+                                                    <div className="flex items-center gap-1 font-mono text-[9px]">
+                                                        {MTF_KEYS.map(tfKey => {
+                                                            const dir = sig.mtfMatrix[tfKey];
+                                                            return (
+                                                                <span
+                                                                    key={tfKey}
+                                                                    className={`px-1.5 py-0.5 rounded bg-white/5 ${
+                                                                        dir === 'UP'
+                                                                            ? 'text-emerald-400'
+                                                                            : dir === 'DOWN'
+                                                                            ? 'text-rose-400'
+                                                                            : 'text-slate-400'
+                                                                    }`}
+                                                                >
+                                                                    {tfKey}{dir === 'UP' ? '▲' : dir === 'DOWN' ? '▼' : '•'}
+                                                                </span>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                triggerHaptic('selection');
+                                                                setReplaySymbol(sig.asset);
+                                                                setViewMode('REPLAY');
+                                                            }}
+                                                            className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-mono font-bold text-[10px] min-h-[36px]"
+                                                        >
+                                                            {ui.replayBtn}
+                                                        </button>
+                                                        <span className="px-2.5 py-1.5 rounded-xl bg-brand-cyan/15 border border-brand-cyan/35 text-brand-cyan font-mono font-bold text-[10px] min-h-[36px] flex items-center">
+                                                            {ui.openSheet} →
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
                                 );
                             })
                         )}
                     </div>
                 )}
+
+                {/* Content: Smart Money & Technical Situation Screener */}
+                {viewMode === 'SCREENER' && (
+                    <SituationScreenerPanel
+                        language={lang}
+                        setups={screenerSetups}
+                        onSelectSymbol={(sym, price) => {
+                            setSelectedSignalAsset({
+                                name: sym,
+                                ticker: sym,
+                                icon: sym.toLowerCase(),
+                                amount: 0,
+                                value: price,
+                                change: 0,
+                            });
+                        }}
+                    />
+                )}
+
+                {/* Content: Candle Replay (Hide Future) */}
+                {viewMode === 'REPLAY' && (
+                    <CandleReplayPanel
+                        language={lang}
+                        initialSymbol={replaySymbol}
+                        symbolPrices={symbolPriceMap}
+                    />
+                )}
             </div>
+
+            {selectedEnhancedSignal && (
+                <SignalDetailSheet
+                    signal={selectedEnhancedSignal}
+                    onClose={() => setSelectedEnhancedSignal(null)}
+                    onOpenReplay={(sym) => {
+                        setSelectedEnhancedSignal(null);
+                        setReplaySymbol(sym);
+                        setViewMode('REPLAY');
+                    }}
+                />
+            )}
 
             {selectedSignalAsset && (
                 <AssetDetailModal 
