@@ -2,7 +2,7 @@
 // Strict P0 Security: Telegram Stars pre_checkout_query & successful_payment Verification
 
 import { OrdersStore } from './ordersStore';
-import { getCorsHeaders, isLocalDevHost, verifyTelegramInitData } from './auth';
+import { getCorsHeaders, isLocalDevHost, timingSafeStringEqual } from './auth';
 
 interface Context {
   request: Request;
@@ -30,22 +30,54 @@ export async function onRequestPost(context: Context): Promise<Response> {
   );
   const botToken = context.env?.TELEGRAM_BOT_TOKEN || context.env?.BOT_TOKEN || '';
   const isDevHost = isLocalDevHost(context.request, context.env);
-  const webhookSecret = context.env?.TELEGRAM_WEBHOOK_SECRET || '';
+  const webhookSecret = (context.env?.TELEGRAM_WEBHOOK_SECRET || '').trim();
+
+  // P0-04: Fail-closed webhook secret verification BEFORE parsing or routing ANY event
+  if (!isDevHost) {
+    if (!webhookSecret) {
+      return new Response(
+        JSON.stringify({
+          error: 'WEBHOOK_SECRET_NOT_CONFIGURED',
+          message: 'Webhook secret token is not configured on the server',
+        }),
+        { status: 503, headers }
+      );
+    }
+    const provided = (context.request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '').trim();
+    if (!provided || !timingSafeStringEqual(provided, webhookSecret)) {
+      return new Response(
+        JSON.stringify({
+          error: 'UNAUTHORIZED_WEBHOOK',
+          message: 'Invalid or missing Telegram webhook secret token',
+        }),
+        { status: 401, headers }
+      );
+    }
+  } else if (webhookSecret) {
+    // Even on localhost, if a secret is explicitly configured and caller supplies a wrong one, reject it
+    const provided = context.request.headers.get('X-Telegram-Bot-Api-Secret-Token');
+    if (provided !== null && !timingSafeStringEqual(provided.trim(), webhookSecret)) {
+      return new Response(
+        JSON.stringify({
+          error: 'UNAUTHORIZED_WEBHOOK',
+          message: 'Invalid Telegram webhook secret token',
+        }),
+        { status: 401, headers }
+      );
+    }
+  }
+
+  let update: any;
+  try {
+    update = await context.request.json();
+  } catch {
+    return new Response(
+      JSON.stringify({ error: 'MALFORMED_JSON', message: 'Request body must be valid JSON' }),
+      { status: 400, headers }
+    );
+  }
 
   try {
-    const update = (await context.request.json()) as any;
-
-    // Verify Telegram secret header for real Telegram updates in production when configured
-    if (!isDevHost && webhookSecret && (update?.pre_checkout_query || update?.message)) {
-      const provided = context.request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
-      if (provided !== webhookSecret) {
-        return new Response(JSON.stringify({ error: 'UNAUTHORIZED_WEBHOOK' }), {
-          status: 401,
-          headers,
-        });
-      }
-    }
-
     // 1. Handle pre_checkout_query (must answer within 10s)
     if (update?.pre_checkout_query) {
       const pcq = update.pre_checkout_query;
@@ -58,7 +90,7 @@ export async function onRequestPost(context: Context): Promise<Response> {
       let ok = false;
       let errorMessage = 'Order not found or expired';
 
-      if (order && currency === 'XTR' && order.amount === amount) {
+      if (order && currency === 'XTR' && order.amount === amount && order.status === 'PENDING') {
         if (new Date(order.expiry).getTime() > Date.now()) {
           ok = true;
         } else {
@@ -154,7 +186,7 @@ export async function onRequestPost(context: Context): Promise<Response> {
       );
     }
 
-    // 3. Test & Simulator Support: STRICTLY restricted to non-production localhost!
+    // 3. Simulator Support: STRICTLY restricted to non-production localhost!
     if (update?.action === 'simulate_payment' && update?.orderId) {
       if (!isDevHost) {
         return new Response(
@@ -185,24 +217,6 @@ export async function onRequestPost(context: Context): Promise<Response> {
           idempotent: result.error === 'ALREADY_PROCESSED',
           activatedTier: order.planId,
         }),
-        { status: 200, headers }
-      );
-    }
-
-    // 4. Cancel order support (requires owner auth in production)
-    if (update?.action === 'cancel_order' && update?.orderId) {
-      const existingOrder = await OrdersStore.getOrderAsync(update.orderId, context.env);
-      if (!isDevHost && existingOrder) {
-        const authHeader = context.request.headers.get('Authorization') || '';
-        const rawInitData = authHeader.startsWith('tma ') ? authHeader.slice(4).trim() : '';
-        const authRes = await verifyTelegramInitData(rawInitData, botToken, false);
-        if (!authRes.valid || authRes.userId !== existingOrder.userId) {
-          return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), { status: 401, headers });
-        }
-      }
-      const order = await OrdersStore.markStatusAsync(update.orderId, 'CANCELLED', context.env);
-      return new Response(
-        JSON.stringify({ ok: true, orderId: update.orderId, status: order?.status || 'CANCELLED' }),
         { status: 200, headers }
       );
     }

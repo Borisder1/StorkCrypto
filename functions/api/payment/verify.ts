@@ -1,9 +1,10 @@
 // Cloudflare Pages Functions: Route handler for /api/payment/verify
-// Verifies TON on-chain transfers against TonAPI/TonCenter and configured ADMIN_TREASURY_WALLET
+// Verifies Telegram Stars, TON on-chain transfers, and GRAM Jetton (TEP-74) transfers against TonAPI & ADMIN_TREASURY_WALLET
 
-import { activeIntents, getTreasuryWallet } from './intent';
+import { activeIntents, getTreasuryWallet, PLAN_PRICING, PaymentPlan } from './intent';
 import { OrdersStore } from '../payments/stars/ordersStore';
-import { getCorsHeaders, isLocalDevHost } from '../payments/stars/auth';
+import { getCorsHeaders, isLocalDevHost, verifyTelegramInitData } from '../payments/stars/auth';
+import { GRAM_JETTON_MASTER, isSameTonAddress } from '../../../utils/tonJetton';
 
 interface Context {
   request: Request;
@@ -15,7 +16,6 @@ const verifiedTransactionHashes = new Set<string>();
 function isValidTxOrBoc(val: string): boolean {
   const trimmed = val.trim();
   if (trimmed.length < 32) return false;
-  // Reject explicit synthetic test prefixes
   if (/^(boc_|tx_|demo_|sim_|fake_)/i.test(trimmed)) return false;
   return true;
 }
@@ -37,19 +37,8 @@ async function computeSha256HexFromBase64(b64: string): Promise<string | null> {
   }
 }
 
-async function verifyTonTransactionOnChain(
-  txOrBoc: string,
-  expectedReceiver: string,
-  expectedMinNano: bigint,
-  env?: Record<string, string>
-): Promise<{ verified: boolean; pending?: boolean; txId?: string; reason?: string }> {
+async function resolveCandidateTxIds(txOrBoc: string): Promise<string[]> {
   const clean = txOrBoc.trim();
-  const tonApiHeaders: Record<string, string> = { Accept: 'application/json' };
-  if (env?.TONAPI_KEY) {
-    tonApiHeaders['Authorization'] = `Bearer ${env.TONAPI_KEY}`;
-  }
-
-  // Try TonAPI message/tx lookup (supports external message hash or tx hash)
   const candidates: string[] = [];
   if (/^[0-9a-fA-F]{64}$/.test(clean)) {
     candidates.push(clean);
@@ -58,50 +47,161 @@ async function verifyTonTransactionOnChain(
     if (hashed) candidates.push(hashed);
     candidates.push(clean);
   }
+  return candidates;
+}
+
+function getTonApiHeaders(env?: Record<string, string>): Record<string, string> {
+  const h: Record<string, string> = { Accept: 'application/json' };
+  if (env?.TONAPI_KEY) {
+    h['Authorization'] = `Bearer ${env.TONAPI_KEY}`;
+  }
+  return h;
+}
+
+async function fetchTransactionByAnyId(
+  id: string,
+  tonApiHeaders: Record<string, string>
+): Promise<any | null> {
+  try {
+    const txRes = await fetch(
+      `https://tonapi.io/v2/blockchain/transactions/${encodeURIComponent(id)}`,
+      { headers: tonApiHeaders, signal: AbortSignal.timeout(6000) }
+    );
+    if (txRes.ok) {
+      return await txRes.json();
+    }
+
+    const msgRes = await fetch(
+      `https://tonapi.io/v2/blockchain/messages/${encodeURIComponent(id)}/transaction`,
+      { headers: tonApiHeaders, signal: AbortSignal.timeout(6000) }
+    );
+    if (msgRes.ok) {
+      return await msgRes.json();
+    }
+  } catch {
+    // Indexer lag or network timeout
+  }
+  return null;
+}
+
+async function verifyTonTransactionOnChain(
+  txOrBoc: string,
+  expectedReceiver: string,
+  expectedMinNano: bigint,
+  env?: Record<string, string>
+): Promise<{ verified: boolean; pending?: boolean; txId?: string; reason?: string }> {
+  const tonApiHeaders = getTonApiHeaders(env);
+  const candidates = await resolveCandidateTxIds(txOrBoc);
+  const minAccepted = (expectedMinNano * 98n) / 100n;
 
   for (const id of candidates) {
-    try {
-      const txRes = await fetch(
-        `https://tonapi.io/v2/blockchain/transactions/${encodeURIComponent(id)}`,
-        { headers: tonApiHeaders, signal: AbortSignal.timeout(6000) }
-      );
-      if (txRes.ok) {
-        const tx = (await txRes.json()) as any;
-        if (tx?.success !== false) {
-          const outMsgs = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
-          const matchedOut = outMsgs.find(
-            (m: any) =>
-              BigInt(m?.value || 0) >= (expectedMinNano * 95n) / 100n &&
-              (!expectedReceiver ||
-                m?.destination?.address?.toLowerCase().includes(expectedReceiver.slice(-12).toLowerCase()) ||
-                tx?.account?.address?.toLowerCase().includes(expectedReceiver.slice(-12).toLowerCase()))
-          );
-          const inValue = BigInt(tx?.in_msg?.value || 0);
-          if (matchedOut || inValue >= (expectedMinNano * 95n) / 100n) {
-            return { verified: true, txId: tx.hash || id };
-          }
-        }
-      }
+    const tx = await fetchTransactionByAnyId(id, tonApiHeaders);
+    if (!tx || tx.success === false || tx.aborted === true) continue;
 
-      const msgRes = await fetch(
-        `https://tonapi.io/v2/blockchain/messages/${encodeURIComponent(id)}/transaction`,
+    // 1. Check outgoing messages from sender wallet to treasury
+    const outMsgs = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
+    const matchedOut = outMsgs.find((m: any) => {
+      const value = BigInt(m?.value || 0);
+      const dest = m?.destination?.address || '';
+      return value >= minAccepted && isSameTonAddress(dest, expectedReceiver);
+    });
+    if (matchedOut) {
+      return { verified: true, txId: tx.hash || id };
+    }
+
+    // 2. Check incoming message directly on treasury account
+    const inValue = BigInt(tx?.in_msg?.value || 0);
+    const inDest = tx?.in_msg?.destination?.address || tx?.account?.address || '';
+    if (inValue >= minAccepted && isSameTonAddress(inDest, expectedReceiver)) {
+      return { verified: true, txId: tx.hash || id };
+    }
+
+    // 3. Fallback: inspect TonAPI event TonTransfer actions for this tx hash
+    const eventLookupId = tx.hash || id;
+    try {
+      const evRes = await fetch(
+        `https://tonapi.io/v2/events/${encodeURIComponent(eventLookupId)}`,
         { headers: tonApiHeaders, signal: AbortSignal.timeout(6000) }
       );
-      if (msgRes.ok) {
-        const tx = (await msgRes.json()) as any;
-        if (tx?.success !== false && tx?.hash) {
-          return { verified: true, txId: tx.hash };
+      if (evRes.ok) {
+        const ev = (await evRes.json()) as any;
+        const actions = Array.isArray(ev?.actions) ? ev.actions : [];
+        const matchedTransfer = actions.find((a: any) => {
+          if (a?.type !== 'TonTransfer' || a?.status !== 'ok') return false;
+          const transfer = a.TonTransfer;
+          const amount = BigInt(transfer?.amount || 0);
+          const recipient = transfer?.recipient?.address || '';
+          return amount >= minAccepted && isSameTonAddress(recipient, expectedReceiver);
+        });
+        if (matchedTransfer) {
+          return { verified: true, txId: tx.hash || ev.event_id || id };
         }
       }
-    } catch {
-      // Network timeout or indexer lag
+    } catch {}
+  }
+
+  return {
+    verified: false,
+    pending: true,
+    reason: 'Transaction not yet confirmed to treasury on TON Mainnet indexer',
+  };
+}
+
+async function verifyGramJettonTransferOnChain(
+  txOrBoc: string,
+  expectedReceiver: string,
+  expectedMinUnits: bigint,
+  env?: Record<string, string>
+): Promise<{ verified: boolean; pending?: boolean; txId?: string; reason?: string }> {
+  const tonApiHeaders = getTonApiHeaders(env);
+  const candidates = await resolveCandidateTxIds(txOrBoc);
+  const minAccepted = (expectedMinUnits * 98n) / 100n;
+
+  for (const id of candidates) {
+    // First resolve canonical tx hash if possible
+    const tx = await fetchTransactionByAnyId(id, tonApiHeaders);
+    const eventIds = Array.from(new Set([tx?.hash, id].filter(Boolean) as string[]));
+
+    for (const evId of eventIds) {
+      try {
+        const evRes = await fetch(
+          `https://tonapi.io/v2/events/${encodeURIComponent(evId)}`,
+          { headers: tonApiHeaders, signal: AbortSignal.timeout(6000) }
+        );
+        if (!evRes.ok) continue;
+        const ev = (await evRes.json()) as any;
+        if (ev?.in_progress) {
+          return {
+            verified: false,
+            pending: true,
+            reason: 'GRAM Jetton transfer is still finalizing on TON Mainnet',
+          };
+        }
+        const actions = Array.isArray(ev?.actions) ? ev.actions : [];
+        const matchedGram = actions.find((a: any) => {
+          if (a?.type !== 'JettonTransfer' || a?.status !== 'ok') return false;
+          const jt = a.JettonTransfer;
+          const jettonAddr = jt?.jetton?.address || '';
+          const recipientAddr = jt?.recipient?.address || '';
+          const amount = BigInt(jt?.amount || 0);
+          return (
+            isSameTonAddress(jettonAddr, GRAM_JETTON_MASTER) &&
+            isSameTonAddress(recipientAddr, expectedReceiver) &&
+            amount >= minAccepted
+          );
+        });
+
+        if (matchedGram) {
+          return { verified: true, txId: tx?.hash || ev?.event_id || evId };
+        }
+      } catch {}
     }
   }
 
   return {
     verified: false,
     pending: true,
-    reason: 'Transaction not yet confirmed on TON Mainnet indexer',
+    reason: 'GRAM Jetton transfer not yet confirmed to treasury on TON Mainnet indexer',
   };
 }
 
@@ -157,6 +257,7 @@ export async function onRequestPost(context: Context): Promise<Response> {
       { status: 400, headers }
     );
   }
+  const typedPlan = normalizedPlan as PaymentPlan;
 
   // TELEGRAM STARS FLOW: verify against authoritative server order store
   if (method === 'STARS') {
@@ -192,17 +293,17 @@ export async function onRequestPost(context: Context): Promise<Response> {
         success: true,
         status: 'CONFIRMED',
         paymentId: chargeId,
-        plan: normalizedPlan,
+        plan: typedPlan,
         method: 'STARS',
         expiresAt,
-        message: `Verified Telegram Stars payment for ${normalizedPlan}. Access granted.`,
+        message: `Verified Telegram Stars payment for ${typedPlan}. Access granted.`,
       }),
       { status: 200, headers }
     );
   }
 
-  // TON ON-CHAIN FLOW
-  if (method === 'TON') {
+  // TON OR GRAM JETTON ON-CHAIN FLOW
+  if (method === 'TON' || method === 'GRAM') {
     const rawProof = String(txHash || boc || '').trim();
     if (!rawProof || !isValidTxOrBoc(rawProof)) {
       return new Response(
@@ -210,7 +311,7 @@ export async function onRequestPost(context: Context): Promise<Response> {
           success: false,
           status: 'FAILED',
           error: 'INVALID_TX_HASH',
-          message: 'Valid TON BOC or 64-char transaction hash is required',
+          message: `Valid ${method} BOC or 64-char transaction hash is required`,
         }),
         { status: 400, headers }
       );
@@ -245,27 +346,47 @@ export async function onRequestPost(context: Context): Promise<Response> {
     // Validate intent if supplied
     if (intentId) {
       const intent = activeIntents.get(intentId);
-      if (intent && intent.expiry < Date.now()) {
-        return new Response(
-          JSON.stringify({
-            success: false,
-            status: 'FAILED',
-            error: 'INTENT_EXPIRED',
-            message: 'Payment intent has expired. Please start a new payment.',
-          }),
-          { status: 400, headers }
-        );
+      if (intent) {
+        if (intent.expiry < Date.now()) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              status: 'FAILED',
+              error: 'INTENT_EXPIRED',
+              message: 'Payment intent has expired. Please start a new payment.',
+            }),
+            { status: 400, headers }
+          );
+        }
+        if (intent.plan !== typedPlan || intent.asset !== method) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              status: 'FAILED',
+              error: 'INTENT_MISMATCH',
+              message: 'Payment intent does not match requested plan or asset.',
+            }),
+            { status: 400, headers }
+          );
+        }
       }
     }
 
-    const expectedNano =
-      normalizedPlan === 'STARTER'
-        ? 1000000000n
-        : normalizedPlan === 'PRO'
-        ? 2500000000n
-        : 5000000000n;
-
-    const chainCheck = await verifyTonTransactionOnChain(rawProof, treasuryWallet, expectedNano, context.env);
+    const pricing = PLAN_PRICING[typedPlan];
+    const chainCheck =
+      method === 'GRAM'
+        ? await verifyGramJettonTransferOnChain(
+            rawProof,
+            treasuryWallet,
+            BigInt(pricing.gramUnits),
+            context.env
+          )
+        : await verifyTonTransactionOnChain(
+            rawProof,
+            treasuryWallet,
+            BigInt(pricing.tonNano),
+            context.env
+          );
 
     if (!chainCheck.verified) {
       return new Response(
@@ -273,7 +394,7 @@ export async function onRequestPost(context: Context): Promise<Response> {
           success: false,
           status: 'PENDING_CONFIRMATION',
           error: 'CHAIN_CONFIRMATION_PENDING',
-          message: chainCheck.reason || 'Awaiting TON Mainnet confirmation',
+          message: chainCheck.reason || `Awaiting ${method} confirmation on TON Mainnet`,
         }),
         { status: 202, headers }
       );
@@ -296,16 +417,31 @@ export async function onRequestPost(context: Context): Promise<Response> {
     verifiedTransactionHashes.add(canonicalId);
     const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
 
+    // If caller also provided valid Telegram Mini App auth, persist subscription server-side
+    const authHeader = context.request.headers.get('Authorization') || '';
+    if (authHeader.startsWith('tma ')) {
+      const botToken = context.env?.TELEGRAM_BOT_TOKEN || context.env?.BOT_TOKEN || '';
+      const authRes = await verifyTelegramInitData(authHeader.slice(4).trim(), botToken, isDevHost);
+      if (authRes.valid && authRes.userId) {
+        await OrdersStore.activateSubscriptionAsync(
+          authRes.userId,
+          typedPlan,
+          `${method}:${canonicalId}`,
+          context.env
+        );
+      }
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
         status: 'CONFIRMED',
         txHash: canonicalId,
         intentId: intentId || null,
-        plan: normalizedPlan,
-        method: 'TON',
+        plan: typedPlan,
+        method,
         expiresAt,
-        message: `Verified TON on-chain transaction for ${normalizedPlan}. Access granted.`,
+        message: `Verified ${method} on-chain transaction for ${typedPlan}. Access granted.`,
       }),
       { status: 200, headers }
     );

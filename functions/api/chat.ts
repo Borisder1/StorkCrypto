@@ -33,14 +33,86 @@ function checkRateLimit(ip: string): boolean {
 export async function onRequestOptions(context: ChatContext): Promise<Response> {
   return new Response(null, {
     status: 204,
-    headers: getCorsHeaders(context.request, 'POST, OPTIONS', 'Content-Type, Authorization', context.env),
+    headers: getCorsHeaders(context.request, 'GET, POST, OPTIONS', 'Content-Type, Authorization', context.env),
   });
+}
+
+export async function onRequestGet(context: ChatContext): Promise<Response> {
+  const corsHeaders = getCorsHeaders(
+    context.request,
+    'GET, POST, OPTIONS',
+    'Content-Type, Authorization',
+    context.env
+  );
+  const geminiConfigured = Boolean(context.env?.GEMINI_API_KEY || context.env?.API_KEY);
+  const backupConfigured = Boolean(context.env?.GROQ_API_KEY || context.env?.OPENROUTER_API_KEY);
+  const configured = geminiConfigured || backupConfigured;
+
+  return new Response(
+    JSON.stringify({
+      status: configured ? 'READY' : 'UNCONFIGURED',
+      configured,
+      gateway: 'stork-neural-ai',
+      timestamp: new Date().toISOString(),
+    }),
+    { status: configured ? 200 : 503, headers: corsHeaders }
+  );
+}
+
+async function generateWithGeminiCascade(
+  geminiKey: string,
+  preferredModel: string,
+  contents: Array<{ role: string; parts: Array<{ text: string }> }>,
+  systemInstruction: string | undefined,
+  responseMimeType: string | undefined
+): Promise<string> {
+  const ai = new GoogleGenAI({
+    apiKey: geminiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+
+  const models = Array.from(
+    new Set([preferredModel, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'].filter(Boolean))
+  );
+
+  for (const model of models) {
+    const isHydrogen = model.includes('gemini-4-hydrogen');
+    const config: Record<string, any> = {};
+    if (systemInstruction) {
+      config.systemInstruction = systemInstruction;
+    }
+    if (responseMimeType === 'application/json') {
+      config.responseMimeType = 'application/json';
+    }
+    // Note: gemini-4-hydrogen rejects temperature/topP/topK overrides — only pass optional limits to fallback models
+    if (!isHydrogen) {
+      config.maxOutputTokens = 2048;
+    }
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents,
+          config: Object.keys(config).length > 0 ? config : undefined,
+        });
+        const text = response.text?.trim() || '';
+        if (text) return text;
+      } catch (err: any) {
+        console.warn(`[AI Chat ${model} attempt ${attempt + 1}]:`, err?.message || 'upstream failure');
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+    }
+  }
+  return '';
 }
 
 export async function onRequestPost(context: ChatContext): Promise<Response> {
   const corsHeaders = getCorsHeaders(
     context.request,
-    'POST, OPTIONS',
+    'GET, POST, OPTIONS',
     'Content-Type, Authorization',
     context.env
   );
@@ -122,42 +194,24 @@ export async function onRequestPost(context: ChatContext): Promise<Response> {
     const timeoutId = setTimeout(() => controller.abort(), 14000);
 
     try {
-      // 1. Primary: Official @google/genai SDK using gemini-4-hydrogen
+      // 1. Primary: Official @google/genai SDK with cascade (gemini-4-hydrogen -> gemini-3.1-flash-lite)
       if (geminiKey && !outputText) {
-        try {
-          const ai = new GoogleGenAI({
-            apiKey: geminiKey,
-            httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-          });
+        const systemMsg = requestBody.messages.find((m: any) => m.role === 'system');
+        const userMsgs = requestBody.messages.filter((m: any) => m.role !== 'system');
+        const contents = userMsgs.map((m: any) => ({
+          role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        }));
 
-          const systemMsg = requestBody.messages.find((m: any) => m.role === 'system');
-          const userMsgs = requestBody.messages.filter((m: any) => m.role !== 'system');
-          const contents = userMsgs.map((m: any) => ({
-            role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
-            parts: [{ text: m.content }],
-          }));
-
-          const config: Record<string, any> = {
-            temperature: typeof requestBody.temperature === 'number' ? requestBody.temperature : 0.7,
-            maxOutputTokens:
-              typeof requestBody.max_tokens === 'number' ? Math.min(requestBody.max_tokens, 4096) : 2048,
-          };
-          if (systemMsg?.content) {
-            config.systemInstruction = systemMsg.content;
-          }
-          if (requestBody.responseMimeType === 'application/json') {
-            config.responseMimeType = 'application/json';
-          }
-
-          const model = context.env?.GEMINI_MODEL || 'gemini-4-hydrogen';
-          const response = await ai.models.generateContent({
-            model,
+        if (contents.length > 0) {
+          const preferredModel = context.env?.GEMINI_MODEL || 'gemini-4-hydrogen';
+          outputText = await generateWithGeminiCascade(
+            geminiKey,
+            preferredModel,
             contents,
-            config,
-          });
-          outputText = response.text || '';
-        } catch (geminiErr) {
-          console.warn('[AI Chat Gemini error]:', (geminiErr as any)?.message || 'upstream failure');
+            systemMsg?.content,
+            requestBody.responseMimeType
+          );
         }
       }
 

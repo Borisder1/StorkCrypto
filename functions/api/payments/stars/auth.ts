@@ -21,17 +21,42 @@ export function getCorsHeaders(
   allowHeaders: string = 'Content-Type, Authorization',
   env?: Record<string, string>
 ): Record<string, string> {
-  const origin = request.headers.get('Origin') || '';
-  const appOrigin = env?.APP_ORIGIN || 'https://storkcrypto.pages.dev';
-  const isAllowed =
-    origin === appOrigin ||
-    origin === 'https://storkcrypto.pages.dev' ||
-    origin.endsWith('.pages.dev') ||
-    origin.endsWith('.run.app') ||
-    origin.endsWith('telegram.org') ||
-    origin.endsWith('web.telegram.org') ||
-    origin.includes('localhost') ||
-    origin.includes('127.0.0.1');
+  const origin = (request.headers.get('Origin') || '').trim();
+  const appOrigin = (env?.APP_ORIGIN || 'https://storkcrypto.pages.dev').replace(/\/$/, '');
+  const devHost = isLocalDevHost(request, env);
+
+  let isAllowed = false;
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      const protocol = parsed.protocol;
+      const hostname = parsed.hostname.toLowerCase();
+
+      let appHostname = 'storkcrypto.pages.dev';
+      try {
+        appHostname = new URL(appOrigin).hostname.toLowerCase();
+      } catch {}
+
+      const isHttps = protocol === 'https:';
+      const isLocalOrigin =
+        devHost &&
+        (protocol === 'http:' || protocol === 'https:') &&
+        (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]');
+
+      const isAllowedProdOrigin =
+        isHttps &&
+        (origin === appOrigin ||
+          hostname === appHostname ||
+          hostname === 'storkcrypto.pages.dev' ||
+          hostname === 'web.telegram.org' ||
+          hostname === 'telegram.org' ||
+          hostname.endsWith('.telegram.org'));
+
+      isAllowed = isAllowedProdOrigin || isLocalOrigin;
+    } catch {
+      isAllowed = false;
+    }
+  }
 
   const safeOrigin = isAllowed && origin ? origin : appOrigin;
 
@@ -41,17 +66,25 @@ export function getCorsHeaders(
     'Access-Control-Allow-Methods': methods,
     'Access-Control-Allow-Headers': allowHeaders,
     'Access-Control-Max-Age': '86400',
-    'Vary': 'Origin',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+    Vary: 'Origin',
   };
 }
 
-function timingSafeHexEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+export function timingSafeStringEqual(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    const codeA = i < a.length ? a.charCodeAt(i) : 0;
+    const codeB = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= codeA ^ codeB;
   }
   return diff === 0;
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  return timingSafeStringEqual(a, b);
 }
 
 export async function verifyTelegramInitData(

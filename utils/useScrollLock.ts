@@ -1,8 +1,8 @@
 
 import { useEffect } from 'react';
 
-let lockCount = 0;
-let scrollY = 0;
+const activeLocks = new Set<symbol>();
+let savedScrollY = 0;
 let previousBodyStyles: {
     overflow: string;
     position: string;
@@ -13,63 +13,81 @@ let previousBodyStyles: {
 } | null = null;
 let previousHtmlOverflow = '';
 
+function applyBodyLock() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    savedScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+    previousBodyStyles = {
+        overflow: document.body.style.overflow,
+        position: document.body.style.position,
+        top: document.body.style.top,
+        left: document.body.style.left,
+        right: document.body.style.right,
+        width: document.body.style.width,
+    };
+    previousHtmlOverflow = document.documentElement.style.overflow;
+
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+}
+
+function restoreBodyUnlock() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const restoreY = savedScrollY;
+    if (previousBodyStyles) {
+        document.body.style.overflow = previousBodyStyles.overflow;
+        document.body.style.position = previousBodyStyles.position;
+        document.body.style.top = previousBodyStyles.top;
+        document.body.style.left = previousBodyStyles.left;
+        document.body.style.right = previousBodyStyles.right;
+        document.body.style.width = previousBodyStyles.width;
+        previousBodyStyles = null;
+    } else {
+        document.body.style.overflow = '';
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.right = '';
+        document.body.style.width = '';
+    }
+    document.documentElement.style.overflow = previousHtmlOverflow || '';
+    previousHtmlOverflow = '';
+
+    if (restoreY > 0) {
+        window.scrollTo(0, restoreY);
+    }
+}
+
 /**
- * Хук для надійного блокування скролу body на мобільних пристроях / WebKit / Telegram Mini App.
- * - Запобігає інерційному прокручуванню та випаданню через pull-to-refresh.
- * - Підтримує стек модальних вікон через глобальний лічильник lockCount.
- * - Відновлює точну позицію скролу без смикання сторінки (layout shift).
+ * Guaranteed safety valve called by ModalManager whenever zero overlays remain open.
+ * Eliminates stuck body overflow:hidden / position:fixed after rapid modal stress cycles.
+ */
+export const forceUnlockScroll = () => {
+    activeLocks.clear();
+    restoreBodyUnlock();
+};
+
+/**
+ * Leak-proof token-based scroll lock hook for mobile WebKit / Telegram Mini App.
  */
 export const useScrollLock = (isLocked: boolean) => {
     useEffect(() => {
         if (!isLocked || typeof document === 'undefined') return;
 
-        if (lockCount === 0) {
-            scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
-            previousBodyStyles = {
-                overflow: document.body.style.overflow,
-                position: document.body.style.position,
-                top: document.body.style.top,
-                left: document.body.style.left,
-                right: document.body.style.right,
-                width: document.body.style.width,
-            };
-            previousHtmlOverflow = document.documentElement.style.overflow;
-
-            // Блокуємо body та html з фіксованою позицією для iOS WebKit
-            document.documentElement.style.overflow = 'hidden';
-            document.body.style.overflow = 'hidden';
-            document.body.style.position = 'fixed';
-            document.body.style.top = `-${scrollY}px`;
-            document.body.style.left = '0';
-            document.body.style.right = '0';
-            document.body.style.width = '100%';
+        const token = Symbol('scroll-lock');
+        if (activeLocks.size === 0) {
+            applyBodyLock();
         }
-
-        lockCount++;
+        activeLocks.add(token);
 
         return () => {
-            lockCount = Math.max(0, lockCount - 1);
-
-            if (lockCount === 0) {
-                if (previousBodyStyles) {
-                    document.body.style.overflow = previousBodyStyles.overflow;
-                    document.body.style.position = previousBodyStyles.position;
-                    document.body.style.top = previousBodyStyles.top;
-                    document.body.style.left = previousBodyStyles.left;
-                    document.body.style.right = previousBodyStyles.right;
-                    document.body.style.width = previousBodyStyles.width;
-                    previousBodyStyles = null;
-                } else {
-                    document.body.style.overflow = '';
-                    document.body.style.position = '';
-                    document.body.style.top = '';
-                    document.body.style.left = '';
-                    document.body.style.right = '';
-                    document.body.style.width = '';
-                }
-
-                document.documentElement.style.overflow = previousHtmlOverflow || '';
-                window.scrollTo(0, scrollY);
+            activeLocks.delete(token);
+            if (activeLocks.size === 0) {
+                restoreBodyUnlock();
             }
         };
     }, [isLocked]);

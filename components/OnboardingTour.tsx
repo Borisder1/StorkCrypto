@@ -7,13 +7,53 @@ import { closeAllHelpModals } from './HelpIndicator';
 import { useScrollLock } from '../utils/useScrollLock';
 
 export const OnboardingTour: React.FC = () => {
-    const { settings, updateSettings, addXp, showToast } = useStore();
+    const {
+        settings,
+        updateSettings,
+        addXp,
+        showToast,
+        activeTab,
+        isAIChatOpen,
+        showReferral,
+        showCalendar,
+        isSubscriptionOpen,
+        showAdInquiry,
+        showAirdrop,
+        showSentinel,
+        showLeaderboard,
+        showWhaleRadar,
+        showStrategyBuilder,
+        showSentimentPulse,
+        showLiquidationHeatmap,
+        showTaxCalculator,
+        showCompetitorMatrix,
+    } = useStore();
     const [step, setStep] = useState(0);
 
     const rawLang = settings?.language || 'uk';
     const lang = (rawLang as string) === 'ua' ? 'uk' : rawLang;
 
-    useScrollLock(!settings.onboardingComplete);
+    const hasCompetingOverlay = Boolean(
+        isAIChatOpen ||
+        (activeTab && activeTab !== 'home') ||
+        showReferral ||
+        showCalendar ||
+        isSubscriptionOpen ||
+        showAdInquiry ||
+        showAirdrop ||
+        showSentinel ||
+        showLeaderboard ||
+        showWhaleRadar ||
+        showStrategyBuilder ||
+        showSentimentPulse ||
+        showLiquidationHeatmap ||
+        showTaxCalculator ||
+        showCompetitorMatrix
+    );
+
+    const isVisible = Boolean(settings?.isAuthenticated && !settings?.onboardingComplete && !hasCompetingOverlay);
+
+    useScrollLock(isVisible);
 
     const finishTour = () => {
         triggerHaptic('success');
@@ -33,19 +73,19 @@ export const OnboardingTour: React.FC = () => {
     };
 
     useEffect(() => {
-        if (!settings.onboardingComplete) {
+        if (isVisible) {
             closeAllHelpModals();
         }
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !settings.onboardingComplete) {
+            if (e.key === 'Escape' && isVisible) {
                 finishTour();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [settings.onboardingComplete, lang]);
+    }, [isVisible, lang]);
 
-    if (settings.onboardingComplete) return null;
+    if (!isVisible) return null;
 
     const tourSteps = lang === 'uk' ? [
         {

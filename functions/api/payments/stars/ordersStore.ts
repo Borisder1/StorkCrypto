@@ -319,6 +319,39 @@ export const OrdersStore = {
     return this.getUserSubscription(userId);
   },
 
+  async activateSubscriptionAsync(
+    userId: string,
+    planId: 'STARTER' | 'PRO' | 'WHALE',
+    paymentRef: string,
+    env?: Record<string, string>
+  ): Promise<UserSubscription> {
+    const activeUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const sub: UserSubscription = {
+      userId,
+      tier: planId,
+      isPro: true,
+      activeUntil,
+      lastChargeId: paymentRef,
+      updatedAt: new Date().toISOString(),
+    };
+    globalSubscriptions.set(userId, sub);
+
+    const cfg = getSupabaseAdminConfig(env);
+    if (cfg && userId && !userId.startsWith('web_user')) {
+      try {
+        const profileId = userId.startsWith('tg_') ? userId : `tg_${userId}`;
+        await supabaseRest(cfg, `profiles?id=eq.${encodeURIComponent(profileId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            subscription_tier: planId,
+            trial_ends_at: activeUntil,
+          }),
+        });
+      } catch {}
+    }
+    return sub;
+  },
+
   lookupOrder(query: string): StarsOrder | undefined {
     return (
       globalOrders.get(query) ||

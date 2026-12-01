@@ -91,7 +91,34 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
           return;
         }
 
-        // 0.1 Server Intent Endpoint
+        // 0.05 Payment Config Discovery Endpoint (Stars + TON + GRAM)
+        if (rawUrl === '/api/payment/config') {
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          const receiver = resolveDevTreasury(env);
+          const botUsername = (env.TELEGRAM_BOT_USERNAME || 'StorkCryptoBot').replace(/^@/, '');
+          res.writeHead(200);
+          res.end(
+            JSON.stringify({
+              starsEnabled: true,
+              starsInvoiceApiReady: true,
+              tonEnabled: Boolean(receiver),
+              gramEnabled: Boolean(receiver),
+              gramJettonMaster: 'EQC47093oX5Xhb0xuk2lCr2RhS8rj-vul61u4W2UH5ORmG_O',
+              gramDecimals: 9,
+              botUsername,
+              plans: {
+                STARTER: { stars: 99, tonDisplay: '1.0', tonNano: '1000000000', gramDisplay: '1500', gramUnits: '1500000000000' },
+                PRO: { stars: 250, tonDisplay: '2.5', tonNano: '2500000000', gramDisplay: '3500', gramUnits: '3500000000000' },
+                WHALE: { stars: 500, tonDisplay: '5.0', tonNano: '5000000000', gramDisplay: '7000', gramUnits: '7000000000000' },
+              },
+              timestamp: new Date().toISOString(),
+            })
+          );
+          return;
+        }
+
+        // 0.1 Server Intent Endpoint (TON + GRAM)
         if (rawUrl === '/api/payment/intent' || rawUrl === '/api/ton/intent') {
           if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -110,6 +137,7 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
           });
           req.on('end', () => {
             res.setHeader('Content-Type', 'application/json');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
             let payload: any = {};
             try {
               payload = JSON.parse(intentBody);
@@ -122,6 +150,13 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
               return;
             }
 
+            const asset = String(payload.asset || 'TON').toUpperCase();
+            if (asset !== 'TON' && asset !== 'GRAM') {
+              res.writeHead(400);
+              res.end(JSON.stringify({ success: false, error: 'INVALID_ASSET' }));
+              return;
+            }
+
             const receiver = resolveDevTreasury(env);
             if (!receiver) {
               res.writeHead(503);
@@ -129,7 +164,7 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
                 JSON.stringify({
                   success: false,
                   error: 'TREASURY_NOT_CONFIGURED',
-                  message: 'Server ADMIN_TREASURY_WALLET is not configured',
+                  message: 'On-chain payments are temporarily unavailable. Please use Telegram Stars.',
                 })
               );
               return;
@@ -137,20 +172,32 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
 
             const nonce = Math.random().toString(36).substring(2, 10).toUpperCase();
             const intentId = `INTENT_${Date.now()}_${nonce}`;
-            const amountNano =
+            const tonNano =
               plan === 'STARTER' ? '1000000000' : plan === 'PRO' ? '2500000000' : '5000000000';
+            const gramUnits =
+              plan === 'STARTER' ? '1500000000000' : plan === 'PRO' ? '3500000000000' : '7000000000000';
+            const amountDisplay =
+              asset === 'GRAM'
+                ? plan === 'STARTER' ? '1500' : plan === 'PRO' ? '3500' : '7000'
+                : plan === 'STARTER' ? '1.0' : plan === 'PRO' ? '2.5' : '5.0';
+
             res.writeHead(200);
             res.end(
               JSON.stringify({
                 success: true,
                 intentId,
                 plan,
-                amountNano,
+                asset,
+                decimals: 9,
+                jettonMaster: asset === 'GRAM' ? 'EQC47093oX5Xhb0xuk2lCr2RhS8rj-vul61u4W2UH5ORmG_O' : null,
+                amountNano: asset === 'TON' ? tonNano : '50000000',
+                amountUnits: asset === 'GRAM' ? gramUnits : tonNano,
+                amountDisplay,
                 receiver,
                 network: -239,
                 nonce,
                 expiry: Date.now() + 15 * 60 * 1000,
-                comment: `STORK_${plan}_${intentId}`,
+                comment: `STORK_${asset}_${plan}_${intentId}`,
               })
             );
           });
@@ -196,44 +243,6 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
 
             const isWebLink = rawUrl === '/api/payments/stars/create-link';
 
-            if (!isWebLink && !rawInitData) {
-              res.writeHead(401, { 'Content-Type': 'application/json' });
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  error: 'UNAUTHORIZED',
-                  message: 'Valid Telegram initData is required to create a Stars invoice',
-                })
-              );
-              return;
-            }
-
-            let userId = '';
-            if (rawInitData) {
-              try {
-                const params = new URLSearchParams(rawInitData);
-                const userParam = params.get('user');
-                if (userParam) {
-                  const parsed = JSON.parse(userParam);
-                  if (parsed?.id) userId = String(parsed.id);
-                }
-              } catch {}
-            } else if (isWebLink) {
-              userId = payload.userId ? String(payload.userId) : `web_user_${Date.now()}`;
-            }
-
-            if (!userId) {
-              res.writeHead(401, { 'Content-Type': 'application/json' });
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  error: 'UNAUTHORIZED',
-                  message: 'Could not extract valid Telegram user ID from initData',
-                })
-              );
-              return;
-            }
-
             const rawPlan = String(payload.planId || payload.plan || 'pro_monthly').toLowerCase();
             let plan: 'STARTER' | 'PRO' | 'WHALE' = 'PRO';
             let stars = 250;
@@ -247,6 +256,66 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
               plan = 'PRO';
               stars = 250;
             }
+
+            const botUsername = (env.TELEGRAM_BOT_USERNAME || 'StorkCryptoBot').replace(/^@/, '');
+            const botUrl = `https://t.me/${botUsername}?start=upgrade_${plan.toLowerCase()}`;
+
+            // Unauthenticated web create-link returns honest BOT_REDIRECT without creating anonymous order
+            if (isWebLink && !rawInitData) {
+              res.writeHead(200);
+              res.end(
+                JSON.stringify({
+                  success: true,
+                  mode: 'BOT_REDIRECT',
+                  requiresTelegramApp: true,
+                  orderId: null,
+                  order: null,
+                  invoiceUrl: null,
+                  invoiceLink: null,
+                  botUrl,
+                  plan: plan.toLowerCase(),
+                  stars,
+                  amount: stars,
+                  currency: 'XTR',
+                })
+              );
+              return;
+            }
+
+            if (!rawInitData) {
+              res.writeHead(401, { 'Content-Type': 'application/json' });
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'UNAUTHORIZED',
+                  message: 'Valid Telegram initData is required to create a Stars invoice',
+                })
+              );
+              return;
+            }
+
+            let userId = '';
+            try {
+              const params = new URLSearchParams(rawInitData);
+              const userParam = params.get('user');
+              if (userParam) {
+                const parsed = JSON.parse(userParam);
+                if (parsed?.id) userId = String(parsed.id);
+              }
+            } catch {}
+
+            if (!userId) {
+              res.writeHead(401, { 'Content-Type': 'application/json' });
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'UNAUTHORIZED',
+                  message: 'Could not extract valid Telegram user ID from initData',
+                })
+              );
+              return;
+            }
+
             const orderId = `STARS_ORD_${Date.now()}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
             const uniquePayload = `PAYLOAD_${orderId}_${userId}`;
             const expiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -264,20 +333,20 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
             };
             devOrders.set(orderId, order);
 
-            const botUsername = (env.TELEGRAM_BOT_USERNAME || 'StorkCryptoBot').replace(/^@/, '');
-            const invoiceUrl = isWebLink
-              ? `https://t.me/${botUsername}?start=pay_${orderId}`
-              : `https://t.me/${botUsername}?startapp=pay_${orderId}`;
+            const invoiceUrl = `https://t.me/$dev_local_${orderId}`;
 
             res.writeHead(200);
             res.end(
               JSON.stringify({
                 success: true,
+                mode: 'INVOICE_LINK',
+                requiresTelegramApp: false,
                 orderId,
                 order,
                 invoiceId: orderId,
                 invoiceUrl,
                 invoiceLink: invoiceUrl,
+                botUrl,
                 plan: plan.toLowerCase(),
                 stars,
                 amount: stars,
@@ -531,38 +600,57 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
           return;
         }
 
-        // 0.4 Subscription Status
+        // 0.4 Subscription Status (Strict 401 when unauthenticated)
         if (rawUrl === '/api/subscription/status' || rawUrl === '/api/me/subscription') {
           res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
-          const parsedUrl = new URL(req.url, 'http://localhost:3000');
-          const orderId = parsedUrl.searchParams.get('orderId');
-          const query = parsedUrl.searchParams.get('query');
-          let userId = parsedUrl.searchParams.get('userId') || 'tg_dev_user';
+          const authHeader = req.headers['authorization'] || '';
+          const rawInitData = typeof authHeader === 'string' && authHeader.startsWith('tma ')
+            ? authHeader.slice(4).trim()
+            : '';
 
-          if (query) {
-            let foundOrder: DevStarsOrder | undefined;
-            for (const o of devOrders.values()) {
-              if (
-                o.orderId === query ||
-                o.telegramPaymentChargeId === query ||
-                o.uniquePayload === query
-              ) {
-                foundOrder = o;
-                break;
+          let authenticatedUserId = '';
+          if (rawInitData) {
+            try {
+              const params = new URLSearchParams(rawInitData);
+              const userParam = params.get('user');
+              if (userParam) {
+                const parsed = JSON.parse(userParam);
+                if (parsed?.id) authenticatedUserId = String(parsed.id);
               }
-            }
-            res.writeHead(200);
+            } catch {}
+          }
+
+          if (!authenticatedUserId) {
+            res.writeHead(401);
             res.end(
-              JSON.stringify({ success: true, found: !!foundOrder, order: foundOrder || null })
+              JSON.stringify({
+                success: false,
+                authenticated: false,
+                error: 'UNAUTHORIZED',
+                message: 'Valid Telegram authentication (Authorization: tma <initData>) is required',
+              })
             );
             return;
           }
 
+          const parsedUrl = new URL(req.url, 'http://localhost:3000');
+          const orderId = parsedUrl.searchParams.get('orderId');
+
           let orderData: any = null;
-          if (orderId && devOrders.has(orderId)) {
-            const o = devOrders.get(orderId)!;
-            userId = o.userId;
+          if (orderId) {
+            const o = devOrders.get(orderId);
+            if (!o) {
+              res.writeHead(404);
+              res.end(JSON.stringify({ success: false, error: 'NOT_FOUND', message: 'Order not found' }));
+              return;
+            }
+            if (o.userId !== authenticatedUserId) {
+              res.writeHead(403);
+              res.end(JSON.stringify({ success: false, error: 'FORBIDDEN', message: 'Access denied' }));
+              return;
+            }
             orderData = {
               orderId: o.orderId,
               userId: o.userId,
@@ -576,7 +664,7 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
             };
           }
 
-          const sub = devSubscriptions.get(userId) || {
+          const sub = devSubscriptions.get(authenticatedUserId) || {
             tier: 'BASIC' as const,
             isPro: false,
             activeUntil: new Date().toISOString(),
@@ -587,7 +675,7 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
             JSON.stringify({
               success: true,
               authenticated: true,
-              userId,
+              userId: authenticatedUserId,
               plan: sub.tier.toLowerCase(),
               status: sub.isPro ? 'active' : 'inactive',
               source: 'TELEGRAM_STARS',
@@ -817,10 +905,29 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
         if (req.method === 'OPTIONS') {
           res.writeHead(204, {
             'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'POST, OPTIONS',
+            'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
             'Access-Control-Allow-Headers': 'Content-Type, Authorization',
           });
           res.end();
+          return;
+        }
+
+        if (req.method === 'GET') {
+          const configured = Boolean(
+            env.GEMINI_API_KEY || env.API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY
+          );
+          res.writeHead(configured ? 200 : 503, {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+          });
+          res.end(
+            JSON.stringify({
+              status: configured ? 'READY' : 'UNCONFIGURED',
+              configured,
+              gateway: 'stork-neural-ai',
+              timestamp: new Date().toISOString(),
+            })
+          );
           return;
         }
 
@@ -909,7 +1016,7 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
           try {
             let text = '';
 
-            // 1. Primary: Official @google/genai SDK with gemini-4-hydrogen
+            // 1. Primary: Official @google/genai SDK with cascade (gemini-4-hydrogen -> gemini-3.1-flash-lite)
             if (resolvedKey && !text) {
               try {
                 const { GoogleGenAI } = await import('@google/genai');
@@ -926,23 +1033,31 @@ function apiChatDevPlugin(loadedEnv: Record<string, string>) {
                   parts: [{ text: m.content }],
                 }));
 
-                const config: any = {
-                  temperature: typeof body.temperature === 'number' ? body.temperature : 0.7,
-                  maxOutputTokens:
-                    typeof body.max_tokens === 'number' ? Math.min(body.max_tokens, 4096) : 2048,
-                };
-                if (systemMsg?.content) config.systemInstruction = systemMsg.content;
-                if (body.responseMimeType === 'application/json') {
-                  config.responseMimeType = 'application/json';
-                }
+                const models = Array.from(
+                  new Set([env.GEMINI_MODEL || 'gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'])
+                );
 
-                const preferredModel = env.GEMINI_MODEL || 'gemini-4-hydrogen';
-                const response = await ai.models.generateContent({
-                  model: preferredModel,
-                  contents,
-                  config,
-                });
-                text = response.text || '';
+                for (const model of models) {
+                  try {
+                    const config: any = {};
+                    if (systemMsg?.content) config.systemInstruction = systemMsg.content;
+                    if (body.responseMimeType === 'application/json') {
+                      config.responseMimeType = 'application/json';
+                    }
+                    if (!model.includes('gemini-4-hydrogen')) {
+                      config.maxOutputTokens = 2048;
+                    }
+                    const response = await ai.models.generateContent({
+                      model,
+                      contents,
+                      config: Object.keys(config).length > 0 ? config : undefined,
+                    });
+                    if (response.text?.trim()) {
+                      text = response.text.trim();
+                      break;
+                    }
+                  } catch {}
+                }
               } catch {}
             }
 

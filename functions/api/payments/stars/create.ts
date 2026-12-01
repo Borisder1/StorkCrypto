@@ -95,7 +95,8 @@ export async function onRequestPost(context: Context): Promise<Response> {
     await OrdersStore.createOrderAsync(order, context.env);
 
     const botUsername = (context.env?.TELEGRAM_BOT_USERNAME || 'StorkCryptoBot').replace(/^@/, '');
-    let invoiceLink = `https://t.me/${botUsername}?startapp=pay_${orderId}`;
+    const botUrl = `https://t.me/${botUsername}?start=upgrade_${planId.toLowerCase()}`;
+    let invoiceLink = '';
 
     if (botToken) {
       try {
@@ -113,7 +114,7 @@ export async function onRequestPost(context: Context): Promise<Response> {
 
         if (tgRes.ok) {
           const tgData = (await tgRes.json()) as any;
-          if (tgData?.ok && tgData.result) {
+          if (tgData?.ok && typeof tgData.result === 'string' && tgData.result.startsWith('https://t.me/$')) {
             invoiceLink = tgData.result;
           }
         }
@@ -122,11 +123,30 @@ export async function onRequestPost(context: Context): Promise<Response> {
       }
     }
 
+    if (!invoiceLink) {
+      if (!isDevHost) {
+        await OrdersStore.markStatusAsync(order.orderId, 'FAILED', context.env);
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: 'INVOICE_PROVIDER_UNAVAILABLE',
+            message: 'Telegram Stars invoice service is currently unavailable. Please open the bot directly or pay with TON/GRAM.',
+            botUrl,
+          }),
+          { status: 503, headers }
+        );
+      }
+      // Localhost dev simulator only
+      invoiceLink = `https://t.me/$dev_local_${orderId}`;
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
+        mode: 'INVOICE_LINK',
         invoiceUrl: invoiceLink,
         invoiceLink,
+        botUrl,
         order: {
           orderId: order.orderId,
           userId: order.userId,
